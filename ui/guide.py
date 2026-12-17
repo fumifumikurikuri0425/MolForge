@@ -2,55 +2,18 @@
 
 各画面はここを参照して表示するだけにし、文面の重複と食い違いを防ぐ。
 想定分野: 材料・機能性化学（発光材料、色素、樹脂添加剤などの物性予測）。
+「これまでと何が変わるか」の文面は molforge/storyboard.py にあり、README と共有している。
 """
 from __future__ import annotations
 
 import streamlit as st
 
+from molforge import storyboard
+
 ONE_LINER = (
     "**実測データが少ないうちに、まだ合成していない分子の物性を予測し、"
     "どれから作るかを決めるための道具です。**"
 )
-
-USE_CASES = [
-    {
-        "title": "側鎖スクリーニング — どれから合成するか決める",
-        "situation": (
-            "発光材料の基本骨格は決まっていて、側鎖の置換基を変えた誘導体を検討している。"
-            "実測できているのは30件ほど。組み合わせは全部で数百件あるが、全部は作れない。"
-        ),
-        "do": (
-            "母骨格と置換基の候補を指定して数百件のライブラリを自動生成し、"
-            "実測30件で学習したモデルで一括予測。狙いの物性値の範囲・適用範囲(AD)内・"
-            "合成しやすさ(SAscore)で絞り込む。"
-        ),
-        "get": "合成候補の優先順位リスト（CSV出力可）。次に作るべき20件が根拠つきで決まる。",
-    },
-    {
-        "title": "社内に貯まった測定データの活用",
-        "situation": (
-            "過去の測定データ（SMILESと屈折率など）がCSVで200件ある。"
-            "今検討中の候補構造50件について、作る前に値の見当をつけたい。"
-        ),
-        "do": (
-            "測定データCSVをそのまま学習データに、候補構造のCSVを予測対象に投入する"
-            "（母骨格からの生成は使わなくてよい）。"
-        ),
-        "get": "候補50件の予測値と、その予測が信頼できる範囲内かどうかの判定。",
-    },
-    {
-        "title": "構造と物性の関係をつかむ",
-        "situation": (
-            "予測値だけでなく、どの置換基が効いているのか、分子のどの部分が効いているのかを知りたい。"
-            "次の設計指針が欲しい。"
-        ),
-        "do": (
-            "置換位置ごとに置換基を平均予測値の順で並べ、分子構造の上で寄与を色分け表示し、"
-            "SHAPで効いている特徴量を確認する。"
-        ),
-        "get": "「この位置に電子求引基を入れると上がる」といった設計指針。",
-    },
-]
 
 COMMON_VALUE = (
     "どのシーンでも共通して、**予測をどこまで信じてよいか**を確認できます。"
@@ -190,3 +153,52 @@ def step_header(n: int) -> None:
 def render_glossary() -> None:
     for term, desc in GLOSSARY.items():
         st.markdown(f"**{term}**　{desc}")
+
+
+def render_workflow_change() -> None:
+    """工程ごとに行を揃えた前後比較。左=これまで / 右=MolForgeでは。"""
+    st.caption(f"想定する利用者: {storyboard.PERSONA}")
+    head = st.columns([2, 5, 1, 5])
+    head[0].markdown("**工程**")
+    head[1].markdown("**これまで** — 経験と勘で選ぶ")
+    head[3].markdown("**MolForgeでは** — データに基づいて選ぶ")
+    for i, p in enumerate(storyboard.WORKFLOW_PHASES, start=1):
+        with st.container(border=True):
+            c = st.columns([2, 5, 1, 5])
+            c[0].markdown(f"**{i}. {p.phase}**")
+            c[1].markdown(p.before)
+            c[2].markdown("➡️")
+            c[3].markdown(p.after)
+            c[3].caption(f"{storyboard.steps_text(p.steps)}　→　**{p.outcome}**")
+    st.caption(f"↻ 最後の工程のあとは、工程2に戻って再学習します。{storyboard.RETRAIN_NOTE}")
+
+
+def render_shifts() -> None:
+    """「変わること」の要約。数値は載せない。"""
+    c = st.columns([2, 3, 3])
+    c[0].markdown("**観点**")
+    c[1].markdown("**これまで**")
+    c[2].markdown("**MolForgeでは**")
+    for aspect, before, after in storyboard.SHIFTS:
+        c = st.columns([2, 3, 3])
+        c[0].markdown(aspect)
+        c[1].markdown(before)
+        c[2].markdown(f"**{after}**")
+    st.caption("削減率などの数値は載せていません。実測していない数値を示すと誤解を招くためです。")
+
+
+def render_stories() -> None:
+    """ユーザーストーリー: 〜として、〜したい、なぜなら〜 → これまで → MolForge → アウトカム。"""
+    for i, s in enumerate(storyboard.STORIES, start=1):
+        with st.container(border=True):
+            st.markdown(f"**{i}. {s.title}**")
+            st.markdown(f"> {s.as_a}、**{s.want}**。なぜなら、{s.because}。")
+            c1, c2 = st.columns(2)
+            c1.caption(f"**これまで**　{s.before}")
+            c2.caption(f"**MolForgeでは**　{s.with_molforge}")
+            st.success(f"**アウトカム**　{s.outcome}")
+
+
+def render_limits() -> None:
+    for x in storyboard.LIMITS:
+        st.markdown(f"- {x}")

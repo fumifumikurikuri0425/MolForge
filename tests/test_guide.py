@@ -10,14 +10,6 @@ def test_every_step_has_a_complete_guide():
             assert v.strip(), f"step{n}.{k} が空"
 
 
-def test_use_cases_are_complete():
-    assert len(guide.USE_CASES) == 3
-    for uc in guide.USE_CASES:
-        assert set(uc) == {"title", "situation", "do", "get"}
-        for k, v in uc.items():
-            assert v.strip(), f"{uc.get('title')}.{k} が空"
-
-
 def test_glossary_entries_are_filled():
     assert len(guide.GLOSSARY) >= 8
     for term, desc in guide.GLOSSARY.items():

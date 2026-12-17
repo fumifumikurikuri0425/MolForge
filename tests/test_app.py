@@ -198,16 +198,24 @@ def test_step4_rgroup_shows_substituent_structures():
     assert any("平均" in c.value and "n=" in c.value for c in at.caption)
 
 
-def test_home_is_the_landing_page_and_shows_use_cases():
-    from ui import guide
+def test_home_shows_workflow_change_and_stories():
+    from molforge import storyboard
 
     at = _at()
     assert at.session_state["step"] == 0
     assert not at.exception, at.exception
-    body = " ".join([m.value for m in at.markdown] + [c.value for c in at.caption])
-    assert "こんなときに使います" in " ".join(h.value for h in at.subheader)
-    for uc in guide.USE_CASES:
-        assert uc["title"] in body, uc["title"]
+    body = " ".join([m.value for m in at.markdown] + [c.value for c in at.caption] + [s.value for s in at.success])
+    heads = " ".join(h.value for h in at.subheader)
+    assert "これまでと何が変わるか" in heads and "ユーザーストーリー" in heads and "変わること" in heads
+    # 全工程で「これまで」「MolForgeでは」の両方が出ている
+    for p in storyboard.WORKFLOW_PHASES:
+        assert p.phase in body, p.phase
+        assert p.before in body and p.after in body, p.phase
+        assert p.outcome in body, p.phase
+    # ストーリー3件（役割・したいこと・アウトカムまで）
+    for st_ in storyboard.STORIES:
+        assert st_.title in body, st_.title
+        assert st_.want in body and st_.outcome in body, st_.title
     assert "擬似値" in body  # サンプルが実測値でない旨
 
 

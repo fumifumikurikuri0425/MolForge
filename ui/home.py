@@ -70,13 +70,11 @@ def render() -> None:
     st.header("⚗️ MolForge")
     st.markdown(guide.ONE_LINER)
 
-    st.subheader("こんなときに使います")
-    for i, uc in enumerate(guide.USE_CASES, start=1):
-        with st.container(border=True):
-            st.markdown(f"**{i}. {uc['title']}**")
-            st.caption(f"**状況**　{uc['situation']}")
-            st.caption(f"**MolForgeでやること**　{uc['do']}")
-            st.caption(f"**得られるもの**　{uc['get']}")
+    st.subheader("これまでと何が変わるか")
+    guide.render_workflow_change()
+
+    st.subheader("変わること")
+    guide.render_shifts()
     st.info(guide.COMMON_VALUE)
 
     st.subheader("まず動かしてみる")
@@ -90,6 +88,9 @@ def render() -> None:
         "（数秒）。終わるとステップ2に移動し、各ステップに見どころの案内が出ます。"
     )
     st.caption(f"※ {guide.SAMPLE_CAVEAT}")
+
+    st.subheader("ユーザーストーリー")
+    guide.render_stories()
 
     left, right = st.columns(2)
     with left:
@@ -107,5 +108,7 @@ def render() -> None:
             "候補リストに既知フラグを正しく付けるために、先に学習データを読み込んでおきます。"
         )
 
+    with st.expander("向いていないケース"):
+        guide.render_limits()
     with st.expander("用語の説明"):
         guide.render_glossary()
