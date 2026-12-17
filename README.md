@@ -194,15 +194,32 @@ flowchart LR
 **予測対象（必須）** — 母骨格＋置換基からアプリ内で生成するか、候補構造のCSVを投入
 
 ## セットアップ・起動
-```
-uv sync
-uv run streamlit run app.py
-uv run pytest
-```
-Python 3.13 / mordredcommunity（Mordred 2D）を単一環境で使用。
 
-### LightGBM（macOS）
-`libomp` が無いと LightGBM は読み込めず、アプリは自動的にモデル選択肢から外します。使う場合は `brew install libomp`。
+GitHub から新しい環境へ構築する手順です（macOS で、空のディレクトリから確認済み）。
+
+**前提**: [`uv`](https://docs.astral.sh/uv/) と `git`、インターネット接続（PyPI と GitHub）。
+Python 3.13 は `uv` が自動で用意するので、別途の導入は不要です。
+
+```
+git clone https://github.com/fumifumikurikuri0425/MolForge.git
+cd MolForge
+uv sync                                    # 依存パッケージ
+uv run python scripts/fetch_ketcher.py     # 公式Ketcherの取得（初回のみ。約30MB）
+uv run streamlit run app.py                # 起動
+```
+
+> **`fetch_ketcher.py` は省略しないでください。** 同梱の `streamlit-ketcher` は古い Ketcher を含み、
+> アントラセンなどの縮合環が正しく描けない・表示が崩れることがあります。このスクリプトは
+> 公式の最新ビルドを取得し（SHA-256 を検証してから展開します）、約30MBあるため git には含めていません。
+> 実行しなくてもアプリは動きますが、旧版に戻り、ステップ1に警告が表示されます。
+
+テストは `uv run pytest` で実行できます（Ketcher の取得前でも通ります）。
+
+### 補足
+- **LightGBM（macOS）**: `libomp` が無いと LightGBM は読み込めず、アプリは自動的にモデル選択肢から外します
+  （他の3モデルは使えます）。使う場合は `brew install libomp`。
+- **どのディレクトリからでも起動できます**（`uv run --project <MolForgeのパス> streamlit run <MolForgeのパス>/app.py`）。
+- Python 3.13 / mordredcommunity（Mordred 2D）を単一環境で使用しています。
 
 ## 使い方
 起動するとホーム画面が開きます。**「サンプルで動かしてみる」** を押すと、候補生成からモデル学習・

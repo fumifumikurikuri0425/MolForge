@@ -10,7 +10,7 @@ from molforge.features.fingerprints import FeatureConfig
 from molforge.library.builder import build_library
 from molforge.library.sa import sa_scores
 from molforge.pipeline import predict_library, train_model
-from molforge.schema import SMILES_COL, flag_known, normalize_table
+from molforge.schema import SAMPLE_TRAIN_CSV, SMILES_COL, flag_known, normalize_table
 from ui import guide
 
 DEMO_SCAFFOLD = "c1([*:1])ccc([*:2])cc1"
@@ -26,7 +26,7 @@ def _run_demo() -> None:
     cfg = FeatureConfig()
     bar = st.progress(0.0, text="サンプルの学習データを読み込み中…")
 
-    raw = pd.read_csv("data/sample_train.csv")
+    raw = pd.read_csv(SAMPLE_TRAIN_CSV)
     train, _ = normalize_table(raw, "smiles", id_prefix="T")
     state.set_train(train, is_sample=True)
 

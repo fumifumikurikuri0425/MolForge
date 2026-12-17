@@ -86,9 +86,9 @@ def render() -> None:
     c = st.columns([3, 1])
     f = c[0].file_uploader("学習データCSV", type="csv", key="train_csv")
     if c[1].button("サンプルデータを使う"):
-        raw = pd.read_csv("data/sample_train.csv")
-        from molforge.schema import normalize_table
+        from molforge.schema import SAMPLE_TRAIN_CSV, normalize_table
 
+        raw = pd.read_csv(SAMPLE_TRAIN_CSV)
         df, _ = normalize_table(raw, "smiles", id_prefix="T")
         state.set_train(df, is_sample=True)
         st.rerun()

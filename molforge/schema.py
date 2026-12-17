@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from pathlib import Path
 from typing import Iterable, Optional
 
 import pandas as pd
@@ -11,6 +12,10 @@ RDLogger.DisableLog("rdApp.*")
 
 ID_COL = "mol_id"
 SMILES_COL = "canonical_smiles"
+
+# 同梱のサンプル学習データ。実行ディレクトリに依存しないよう、リポジトリのルートから解決する
+# （どこから `streamlit run` しても読めるように。相対パスだとルート以外から起動したときに落ちる）。
+SAMPLE_TRAIN_CSV = Path(__file__).resolve().parents[1] / "data" / "sample_train.csv"
 
 
 def canonicalize(smiles: str) -> Optional[str]:
