@@ -171,3 +171,28 @@ def test_step1_shows_ligand_structures_and_invalid_reason():
     assert not at.exception, at.exception
     errs = " ".join(e.value for e in at.error)
     assert "*C(" in errs and "結合点" in errs or "無効" in errs
+
+
+def test_step4_rgroup_shows_substituent_structures():
+    import pandas as pd
+    from molforge.library.builder import build_library
+    from molforge.library.sa import sa_scores
+    from molforge.schema import normalize_table
+
+    at = _at()
+    s = pd.read_csv("data/sample_train.csv")
+    train, _ = normalize_table(s.head(60), "smiles", id_prefix="T")
+    lib, _, _ = build_library("c1([*:1])ccc([*:2])cc1", {"R1": ["*C", "*O", "*F", "*Cl", "*N"], "R2": ["*C", "*O", "*Br"]})
+    lib["SAscore"] = sa_scores(lib.canonical_smiles)
+    at.session_state["train_df"] = train
+    at.session_state["lib_df"] = lib
+    at.session_state["lib_meta"] = {"scaffold": "c1([*:1])ccc([*:2])cc1", "ligands": {"R1": [], "R2": []}}
+    at.session_state["step"] = 2; at.run()
+    next(b for b in at.button if "学習・CV" in b.label).click(); at.run()
+    at.session_state["step"] = 3; at.run()
+    next(b for b in at.button if "一括予測" in b.label).click(); at.run()
+    at.session_state["step"] = 4; at.run()
+    assert not at.exception, at.exception
+    n_img = len(at.get("imgs")) or len(at.get("image"))
+    assert n_img >= 5, "R1の置換基5種の構造が出ていない"  # 母骨格(1)+R1置換基5
+    assert any("平均" in c.value and "n=" in c.value for c in at.caption)

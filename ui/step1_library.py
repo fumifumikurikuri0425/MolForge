@@ -9,11 +9,10 @@ from streamlit_ketcher import st_ketcher
 
 from molforge import state
 from molforge.library import builder
-from molforge.library.draw import substituent_svg
 from molforge.library.presets import CATEGORIES, collect, merge_into
 from molforge.library.sa import sa_scores
 from molforge.schema import SMILES_COL, flag_known
-from ui.common import read_csv_upload, structure_grid
+from ui.common import read_csv_upload, structure_grid, sub_svg
 
 
 def _known_set() -> set[str]:
@@ -50,11 +49,6 @@ def _ligand_input(site_name: str) -> list[str]:
     return [x.strip() for x in txt.splitlines() if x.strip()]
 
 
-@st.cache_data(show_spinner=False, max_entries=512)
-def _sub_svg(smiles: str, label: str) -> str | None:
-    return substituent_svg(smiles, label)
-
-
 def _ligand_gallery(site: str, smiles_list: list[str], ncols: int = 6) -> None:
     """配位子をカードで一覧。無効なものは理由つきの赤字カード、重複は件数を知らせる。"""
     if not smiles_list:
@@ -68,7 +62,7 @@ def _ligand_gallery(site: str, smiles_list: list[str], ncols: int = 6) -> None:
         for col, smi in zip(cols, uniq[start:start + ncols]):
             with col:
                 mol, why = builder.validate_ligand(smi)
-                svg = _sub_svg(smi, site) if mol is not None else None
+                svg = sub_svg(smi, site) if mol is not None else None
                 if svg:
                     st.image(svg, width="stretch")
                     st.caption(f"`{smi}`")

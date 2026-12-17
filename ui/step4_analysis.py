@@ -10,7 +10,7 @@ from molforge.analysis import rgroup
 from molforge.analysis.highlight import bit_contributions, draw_highlight_svg, highlight_vmax, molecule_contributions
 from molforge.analysis.shap_utils import compute_importance
 from molforge.schema import SMILES_COL, smiles_hash
-from ui.common import need
+from ui.common import need, sub_svg
 
 
 def _select_molecule(df: pd.DataFrame) -> str | None:
@@ -53,6 +53,39 @@ def _cached_contributions(
 ) -> list[dict[int, float]]:
     """ページ送りのたびに再計算しないようキャッシュ（_付き引数はハッシュ対象外）。"""
     return molecule_contributions(_art.pipeline, _X, list(rows), _art.cfg)
+
+
+def _substituent_cards(summ: pd.DataFrame, site: str) -> None:
+    """置換基を構造付きのカードで、平均予測値の順に並べる。"""
+    c = st.columns([2, 1, 1])
+    order = c[0].radio("並び順", ["平均pred_y 降順", "平均pred_y 昇順"], horizontal=True, key="sub_order")
+    ncols = int(c[1].selectbox("列数", [4, 5, 6], index=1, key="sub_ncols"))
+    limit = c[2].selectbox("表示件数", [12, 24, 48, "すべて"], index=1, key="sub_limit")
+    ranked = summ.sort_values("mean", ascending=order.endswith("昇順")).reset_index(drop=True)
+    total = len(ranked)
+    if limit != "すべて":
+        ranked = ranked.head(int(limit))
+    st.caption(f"{site} の置換基 {total} 種のうち {len(ranked)} 種を表示。構造の結合点が {site} です。")
+    rows = list(ranked.iterrows())
+    for start in range(0, len(rows), ncols):
+        cols = st.columns(ncols)
+        for col, (i, row) in zip(cols, rows[start:start + ncols]):
+            with col:
+                smi = str(row[site])
+                svg = sub_svg(smi, site)
+                if svg:
+                    st.image(svg, width="stretch")
+                else:
+                    st.code(smi, language=None)
+                lines = [f"**#{i + 1}** `{smi}`", f"平均 **{row['mean']:.2f}**（n={int(row['count'])}）"]
+                extra = []
+                if "ad_in_ratio" in row and pd.notna(row["ad_in_ratio"]):
+                    extra.append(f"AD内 {row['ad_in_ratio']:.0%}")
+                if "SAscore_mean" in row and pd.notna(row["SAscore_mean"]):
+                    extra.append(f"SA {row['SAscore_mean']:.1f}")
+                if extra:
+                    lines.append(" ・ ".join(extra))
+                st.caption("  \n".join(lines))
 
 
 def _grid(art, df: pd.DataFrame, ctx) -> None:
@@ -117,7 +150,9 @@ def render() -> None:
         else:
             site = st.selectbox("置換位置", rcols, key="rsite")
             summ = rgroup.summarize_by_site(df, site)
-            st.dataframe(summ.round(3), width="stretch", hide_index=True)
+            _substituent_cards(summ, site)
+            with st.expander("集計表"):
+                st.dataframe(summ.round(3), width="stretch", hide_index=True)
             fig = px.box(df, x=site, y="pred_y", points="all", category_orders={site: summ[site].tolist()})
             fig.update_layout(height=400, margin=dict(t=20))
             st.plotly_chart(fig, width="stretch")

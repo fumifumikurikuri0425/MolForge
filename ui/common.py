@@ -147,3 +147,11 @@ def dataset_download(label: str, meta: pd.DataFrame, art, X_raw: pd.DataFrame, f
         label, data=lambda: to_csv_bytes(build_dataset(meta, art, X_raw, kind, Z)),
         file_name=f"{file_stem}_{'raw' if kind == RAW else 'processed'}.csv", mime="text/csv", key=f"{key}_dl",
     )
+
+
+@st.cache_data(show_spinner=False, max_entries=512)
+def sub_svg(smiles: str, label: str) -> str | None:
+    """置換基フラグメントのSVG（結合点に label）。再描画を避けるためキャッシュ。"""
+    from molforge.library.draw import substituent_svg
+
+    return substituent_svg(smiles, label)
