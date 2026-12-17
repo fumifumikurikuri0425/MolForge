@@ -173,3 +173,40 @@ def test_drawn_anthracene_flows_into_library_generation(run):
     assert lib is not None and len(lib) == 4
     assert all(s.count("c") >= 14 for s in lib.canonical_smiles)  # アントラセン骨格（芳香族C14）を持つ
     assert at.session_state["lib_meta"]["scaffold"] == ANTHRACENE
+
+
+# ---- 描き方の案内と、母骨格が分かれているときのエラー表示 ---------------------------------
+
+MIXED = "c1%91ccc%92cc1.[*:1]%91.[*:2]%92.C1=C2C(C=C3C=CC=CC3=C2)=CC=C1 |$;;;;;;_R1;_R2;;;;;;;;;;;;;;$|"
+ANTHRACENE_NO_SITES = "C1=C2C(C=C3C=CC=CC3=C2)=CC=C1"
+
+
+def test_howto_mentions_the_real_button_names(run):
+    """案内の手順が、実際のKetcherで確認したボタン名と一致していること。"""
+    from ui.step1_library import KETCHER_HOWTO
+
+    for name in ("Clear Canvas", "Custom Templates", "Aromatics", "Anthracene", "R-Group Label Tool", "Apply"):
+        assert name in KETCHER_HOWTO, name
+    at, _ = run([None])
+    assert any("Ketcherの使い方" in (e.label or "") for e in at.expander)
+
+
+def test_leftover_benzene_shows_an_actionable_error_and_blocks_generation(run):
+    returns = [None]
+    at, _ = run(returns)
+    returns[0] = MIXED  # 初期のベンゼンを消さずにアントラセンを足してApplyした状態
+    at.run()
+    assert not at.exception, at.exception
+    errs = " ".join(e.value for e in at.error)
+    assert "2 つの分子に分かれて" in errs and "Clear Canvas" not in errs  # 文言は短く、詳細は案内側へ
+    gen = next(b for b in at.button if "ライブラリを生成" in b.label) if any("ライブラリを生成" in b.label for b in at.button) else None
+    assert gen is None or gen.disabled
+
+
+def test_anthracene_without_r_groups_tells_the_user_how_to_add_them(run):
+    returns = [None]
+    at, _ = run(returns)
+    returns[0] = ANTHRACENE_NO_SITES
+    at.run()
+    errs = " ".join(e.value for e in at.error)
+    assert "R-Group Label Tool" in errs

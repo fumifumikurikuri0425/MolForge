@@ -72,7 +72,19 @@ def parse_scaffold(smiles: str) -> tuple[Optional[Chem.Mol], list[Site], list[st
             errors.append(f"R{sid}: ダミー原子との結合が単結合ではありません")
         sites.append(Site(sid, atom.GetIdx()))
     if not sites:
-        errors.append("置換位置（ダミー原子 * / R基）が母骨格に含まれていません")
+        errors.append(
+            "置換位置（ダミー原子 * / R基）が母骨格に含まれていません。"
+            "Ketcherの左のツールバーにある「R-Group Label Tool」で、置換したい原子にR1, R2…を付けてください"
+        )
+    # 母骨格は1つながりの分子であること。Ketcherのキャンバスに別の構造が残っていると、
+    # 母骨格と無関係な分子が混ざった（"A.B" の）生成物が、エラーなしで作られてしまう。
+    n_pieces = len(Chem.GetMolFrags(mol))
+    if n_pieces > 1:
+        errors.append(
+            f"母骨格が {n_pieces} つの分子に分かれています。Ketcherのキャンバスに、"
+            "使わない構造（最初に表示されているベンゼンなど）が残っていませんか？ 不要な構造を削除して、"
+            "もう一度「Apply」を押してください"
+        )
     return mol, sites, errors
 
 

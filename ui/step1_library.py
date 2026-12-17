@@ -74,6 +74,21 @@ def _ligand_gallery(site: str, smiles_list: list[str], ncols: int = 6) -> None:
 KETCHER_HEIGHT = 700  # テンプレート一覧などのダイアログが欠けないよう、十分な高さを取る
 PRESET_PLACEHOLDER = "（選択してください）"
 
+# 実際のKetcher（同梱版）をブラウザで操作して確認した手順。ボタン名は画面上のツールチップの表記どおり。
+KETCHER_HOWTO = """
+**近道**: 上の「よく使う骨格から始める」で、アントラセンなど定番の骨格を置換位置つきで入れられます。
+
+**Ketcherで自分で描く場合**
+1. **不要な構造を消す**: 最初に表示されているベンゼン（R1/R2つき）が残っていると、母骨格が2つの分子に分かれて
+   エラーになります。左上のツールバーの **Clear Canvas**（ゴミ箱）でキャンバスを空にしてください。
+2. **縮合環を置く**: 縮合環（ナフタレン、アントラセンなど）は、画面下のリングのボタンにはありません。
+   下のツールバー右端の **Custom Templates（Shift+T）** を開き、
+   **Template Library → Aromatics → Anthracene** を選んで、キャンバスをクリックします。
+3. **置換位置にR基を付ける**: 左のツールバーの **R-Group Label Tool（R1のアイコン、⌘+R）** を選び、
+   置換したい原子をクリック → ダイアログで **R1** を選んで **Apply**。もう1か所は **R2** にします。
+4. **右下の Apply**: Ketcher右下の **Apply** を押すと、下の母骨格SMILES欄に反映されます。
+"""
+
 
 def _scaffold_input() -> str:
     """母骨格の入力。Ketcherで描く／よく使う骨格から選ぶ／SMILESを直接編集、のどれでも反映される。
@@ -105,6 +120,8 @@ def _scaffold_input() -> str:
         "Ketcherで描いたあと、**右下の「Apply」を押す**と下のSMILES欄に反映されます"
         "（描画に変更があるまで押せません）。置換位置にはR基（R1, R2…）かダミー原子 `*` を置いてください。"
     )
+    with st.expander("Ketcherの使い方（アントラセンなど縮合環・R基の付け方）"):
+        st.markdown(KETCHER_HOWTO)
     # Ketcherで描き直されたときだけ入力欄へ反映する（手でSMILESを編集した内容は、Ketcherが変わるまで保持）
     if drawn and drawn != ss["ketcher_last"]:
         ss["ketcher_last"] = drawn
