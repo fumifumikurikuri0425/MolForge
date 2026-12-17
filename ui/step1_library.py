@@ -9,7 +9,7 @@ from streamlit_ketcher import st_ketcher
 
 from molforge import state
 from molforge.library import builder
-from molforge.library.presets import CATEGORIES, collect, merge_into
+from molforge.library.presets import CATEGORIES, DEFAULT_SCAFFOLD, SCAFFOLD_PRESETS, collect, merge_into
 from molforge.library.sa import sa_scores
 from molforge.schema import SMILES_COL, flag_known
 from ui import guide
@@ -71,6 +71,48 @@ def _ligand_gallery(site: str, smiles_list: list[str], ncols: int = 6) -> None:
                     st.error(f"`{smi}`\n\n{why or '描画できません'}")
 
 
+KETCHER_HEIGHT = 700  # テンプレート一覧などのダイアログが欠けないよう、十分な高さを取る
+PRESET_PLACEHOLDER = "（選択してください）"
+
+
+def _scaffold_input() -> str:
+    """母骨格の入力。Ketcherで描く／よく使う骨格から選ぶ／SMILESを直接編集、のどれでも反映される。
+
+    注意: key付きの st.text_input は、作られた後は value の変更を無視する。
+    そのため Ketcher の描画結果は、session_state を直接更新して反映する。
+    """
+    ss = st.session_state
+    ss.setdefault("scaffold_smiles", DEFAULT_SCAFFOLD)
+    ss.setdefault("ketcher_init", ss["scaffold_smiles"])  # Ketcherに最初に渡す構造
+    ss.setdefault("ketcher_ver", 0)  # 変えるとKetcherが作り直され、ketcher_init で描き直される
+    ss.setdefault("ketcher_last", None)  # 直近にKetcherが返した値（変化検知用）
+
+    def _apply_preset() -> None:
+        name = ss.get("scaffold_preset")
+        if name in SCAFFOLD_PRESETS:
+            ss["scaffold_smiles"] = SCAFFOLD_PRESETS[name]
+            ss["ketcher_init"] = SCAFFOLD_PRESETS[name]
+            ss["ketcher_ver"] += 1
+            ss["ketcher_last"] = None
+
+    st.selectbox(
+        "よく使う骨格から始める", [PRESET_PLACEHOLDER, *SCAFFOLD_PRESETS], key="scaffold_preset",
+        on_change=_apply_preset,
+        help="アントラセンなど定番の骨格を、置換位置つきで入れます。入れた後にKetcherで編集もできます。",
+    )
+    drawn = st_ketcher(ss["ketcher_init"], height=KETCHER_HEIGHT, key=f"ketcher_{ss['ketcher_ver']}")
+    st.caption(
+        "Ketcherで描いたあと、**右下の「Apply」を押す**と下のSMILES欄に反映されます"
+        "（描画に変更があるまで押せません）。置換位置にはR基（R1, R2…）かダミー原子 `*` を置いてください。"
+    )
+    # Ketcherで描き直されたときだけ入力欄へ反映する（手でSMILESを編集した内容は、Ketcherが変わるまで保持）
+    if drawn and drawn != ss["ketcher_last"]:
+        ss["ketcher_last"] = drawn
+        if drawn != ss["scaffold_smiles"]:
+            ss["scaffold_smiles"] = drawn
+    return st.text_input("母骨格SMILES", key="scaffold_smiles")
+
+
 def render() -> None:
     st.header("ステップ1：化合物ライブラリ構築")
     guide.step_header(1)
@@ -81,8 +123,7 @@ def render() -> None:
             "**1. 母骨格を描画**し、置換位置に **R基（R1, R2…）またはダミー原子 `*`** を置きます。"
             "描画後は下のSMILES欄で確認・修正できます（`[*:1]` / `[1*]` / `*` のいずれも可。単結合のみ）。"
         )
-        drawn = st_ketcher("c1([*:1])ccc([*:2])cc1", height=450, key="ketcher_scaffold")
-        scaffold = st.text_input("母骨格SMILES", value=drawn or "", key="scaffold_smiles")
+        scaffold = _scaffold_input()
 
         mol, sites, errs = builder.parse_scaffold(scaffold) if scaffold else (None, [], [])
         for e in errs:

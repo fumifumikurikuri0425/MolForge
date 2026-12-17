@@ -38,3 +38,34 @@ def merge_into(existing_text: str, additions: list[str]) -> str:
         if s not in lines:
             lines.append(s)
     return "\n".join(lines)
+
+
+# ---- 母骨格のプリセット -------------------------------------------------------
+# Ketcherでの描画が難しい／面倒な定番の芯。置換位置は [*:n] で示す。
+# どの位置が R1/R2 かは、選んだ後にステップ1の母骨格プレビューで確認できる。
+SCAFFOLD_PRESETS: dict[str, str] = {
+    "ベンゼン（1,4-位）": "c1([*:1])ccc([*:2])cc1",
+    "ナフタレン（2,6-位）": "[*:1]c1ccc2cc([*:2])ccc2c1",
+    "アントラセン（9,10-位）": "c1ccc2c([*:1])c3ccccc3c([*:2])c2c1",
+    "アントラセン（2,6-位）": "[*:1]c1ccc2cc3cc([*:2])ccc3cc2c1",
+    "ビフェニル（4,4'-位）": "[*:1]c1ccc(cc1)c1ccc([*:2])cc1",
+    "フルオレン（2,7-位）": "[*:1]c1ccc2c(c1)Cc1cc([*:2])ccc12",
+    "カルバゾール（3,6-位）": "[*:1]c1ccc2[nH]c3ccc([*:2])cc3c2c1",
+    "チオフェン（2,5-位）": "[*:1]c1ccc([*:2])s1",
+    "ピリジン（2,5-位）": "[*:1]c1ccc([*:2])nc1",
+}
+
+# 各プリセットの置換位置を水素に置き換えたときの母体（検証用。構造の取り違えを防ぐ）
+SCAFFOLD_PARENTS: dict[str, str] = {
+    "ベンゼン（1,4-位）": "c1ccccc1",
+    "ナフタレン（2,6-位）": "c1ccc2ccccc2c1",
+    "アントラセン（9,10-位）": "c1ccc2cc3ccccc3cc2c1",
+    "アントラセン（2,6-位）": "c1ccc2cc3ccccc3cc2c1",
+    "ビフェニル（4,4'-位）": "c1ccc(cc1)c1ccccc1",
+    "フルオレン（2,7-位）": "C1c2ccccc2-c2ccccc12",
+    "カルバゾール（3,6-位）": "c1ccc2c(c1)[nH]c1ccccc12",
+    "チオフェン（2,5-位）": "c1ccsc1",
+    "ピリジン（2,5-位）": "c1ccncc1",
+}
+
+DEFAULT_SCAFFOLD = SCAFFOLD_PRESETS["ベンゼン（1,4-位）"]
