@@ -90,7 +90,7 @@ def draw_highlight_svg(smiles: str, cfg: FeatureConfig, contrib: dict[int, float
     return d.GetDrawingText(), table
 
 
-def molecule_contributions(pipeline, X: pd.DataFrame, smiles: list[str], rows: list[int], cfg: FeatureConfig) -> list[dict[int, float]]:
+def molecule_contributions(pipeline, X: pd.DataFrame, rows: list[int], cfg: FeatureConfig) -> list[dict[int, float]]:
     """rows(Xの行位置)ごとのMorganビット寄与。"""
     out = []
     for i in rows:

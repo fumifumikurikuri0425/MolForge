@@ -12,6 +12,7 @@ from molforge.models import ad
 from molforge.pipeline import predict_library
 from molforge.schema import SMILES_COL, flag_known, smiles_hash
 from ui.common import dataset_download, features_with_progress, need, parity_plot
+from ui.reliability import render_ad_threshold_evidence, uncertainty_caveat
 
 
 @st.cache_data(show_spinner=False)
@@ -82,6 +83,8 @@ def render() -> None:
     st.caption(f"AD内 {int(view['in_ad'].sum()):,} / {len(view):,}（{view['in_ad'].mean():.1%}）")
     if method == ad.AD_DISTANCE:
         st.caption("既定閾値 = 学習データ自身のLOO最近傍距離の95%点")
+    with st.expander("この閾値の根拠（学習データのOOF誤差で検証）", expanded=False):
+        render_ad_threshold_evidence(art, method, thr)
 
     # ---- フィルタ ----
     st.subheader("絞り込み")
@@ -113,6 +116,7 @@ def render() -> None:
     res = view[mask]
 
     st.markdown(f"**該当 {len(res):,} 件** / {len(view):,}　（不確実性の算出法: `{view['uncertainty_method'].iloc[0]}`）")
+    uncertainty_caveat(art)
     sort_col = st.selectbox("ソート列", ["pred_y", "uncertainty", "ad_score", "SAscore"], index=0)
     asc = st.checkbox("昇順", value=False)
     res = res.sort_values(sort_col, ascending=asc, na_position="last")

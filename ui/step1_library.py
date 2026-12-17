@@ -9,6 +9,7 @@ from streamlit_ketcher import st_ketcher
 
 from molforge import state
 from molforge.library import builder
+from molforge.library.presets import CATEGORIES, collect, merge_into
 from molforge.library.sa import sa_scores
 from molforge.schema import SMILES_COL, flag_known
 from ui.common import read_csv_upload, structure_grid
@@ -22,6 +23,30 @@ def _known_set() -> set[str]:
 def _draw(smiles: str, size=(220, 160)):
     m = Chem.MolFromSmiles(smiles) if smiles else None
     return Draw.MolToImage(m, size=size) if m is not None else None
+
+
+DEFAULT_LIGANDS = "*C\n*CC\n*O\n*F\n*Cl"
+
+
+def _ligand_input(site_name: str) -> list[str]:
+    """置換位置ごとの配位子入力。プリセットから一括追加もできる。"""
+    key = f"lig_{site_name}"
+    sel_key = f"preset_{site_name}"
+    st.session_state.setdefault(key, DEFAULT_LIGANDS)
+
+    def _add() -> None:
+        chosen = st.session_state.get(sel_key, [])
+        if chosen:
+            st.session_state[key] = merge_into(st.session_state.get(key, ""), collect(chosen))
+            st.session_state[sel_key] = []
+
+    cats = st.multiselect(f"{site_name} プリセット", CATEGORIES, key=sel_key, placeholder="カテゴリを選ぶ")
+    st.button(
+        f"{len(collect(cats))} 個を追加" if cats else "プリセットを追加",
+        key=f"add_{site_name}", on_click=_add, disabled=not cats, width="stretch",
+    )
+    txt = st.text_area(site_name, height=160, key=key)
+    return [x.strip() for x in txt.splitlines() if x.strip()]
 
 
 def render() -> None:
@@ -47,8 +72,7 @@ def render() -> None:
         cols = st.columns(len(sites))
         for col, s in zip(cols, sites):
             with col:
-                txt = st.text_area(f"{s.name}", value="*C\n*CC\n*O\n*F\n*Cl", height=160, key=f"lig_{s.name}")
-                ligs[s.name] = [x.strip() for x in txt.splitlines() if x.strip()]
+                ligs[s.name] = _ligand_input(s.name)
 
         rep = builder.validate(scaffold, ligs)
         st.markdown("**3. 生成前プレビュー**")

@@ -6,9 +6,11 @@ import streamlit as st
 
 from molforge import state
 from molforge.features.fingerprints import FeatureConfig, PRESETS
-from molforge.models.regressors import MODEL_NAMES, available_models, lightgbm_available
+from molforge.models.regressors import available_models, lightgbm_available
+from molforge.persistence import estimate_size_mb, load_artifact, save_artifact
 from molforge.pipeline import train_model
 from ui.common import dataset_download, features_with_progress, parity_plot, read_csv_upload
+from ui.reliability import render_training_reliability
 
 
 def feature_config_ui() -> FeatureConfig:
@@ -31,6 +33,49 @@ def feature_config_ui() -> FeatureConfig:
                          maccs=maccs, rdkit_fp=rdk, mordred=mord)
 
 
+PICKLE_WARNING = (
+    "⚠️ モデルファイルの読み込みは、その中身のコードを実行しうる形式（pickle）です。"
+    "**自分が保存したファイルだけ**を読み込んでください。"
+)
+
+
+def _load_model_ui() -> None:
+    with st.expander("保存したモデルを読み込む"):
+        st.warning(PICKLE_WARNING)
+        up = st.file_uploader("モデルファイル（.joblib）", type=["joblib"], key="model_file")
+        if up is None:
+            return
+        try:
+            art, summary = load_artifact(up.getvalue())
+        except Exception as e:
+            st.error(f"読み込めませんでした: {e}")
+            return
+        st.json(summary, expanded=False)
+        st.caption(
+            f"{summary.get('model_name')} / 特徴量 {', '.join(summary.get('feature_blocks', []))} / "
+            f"学習 {summary.get('n_train')} 件 / 保存 {summary.get('saved_at')}"
+        )
+        if st.button("このモデルを採用", type="primary", key="adopt_model"):
+            state.set_artifact(art)
+            st.success("モデルを読み込みました。ステップ3で予測できます。")
+            st.rerun()
+
+
+def _save_model_ui(art) -> None:
+    with st.expander("学習済みモデルを保存（次回は学習せずに読み込める）"):
+        size = estimate_size_mb(art)
+        st.caption(
+            f"学習データの特徴量も同梱するため、AD判定・不確実性・SHAPまで再現できます"
+            f"（圧縮前の目安 {size:.1f} MB）。"
+        )
+        st.download_button(
+            "モデルを保存（.joblib）",
+            data=lambda: save_artifact(art),
+            file_name=f"molforge_{art.model_name.replace(' ', '')}_{len(art.train_smiles)}.joblib",
+            mime="application/octet-stream", key="dl_model",
+        )
+
+
 def render() -> None:
     st.header("ステップ2：特徴量生成・モデル学習準備")
 
@@ -42,7 +87,7 @@ def render() -> None:
         from molforge.schema import normalize_table
 
         df, _ = normalize_table(raw, "smiles", id_prefix="T")
-        state.set_train(df)
+        state.set_train(df, is_sample=True)
         st.rerun()
     if f is not None:
         df = read_csv_upload(f, "train", "T", require_target=True)
@@ -61,8 +106,8 @@ def render() -> None:
     st.success(f"学習データ: {len(train):,} 件（y: 平均 {train['y'].mean():.3g} / 範囲 {train['y'].min():.3g}〜{train['y'].max():.3g}）")
     with st.expander("学習データのプレビュー（y = 目的変数＝予測対象の物性）"):
         st.dataframe(train, width="stretch", height=250, hide_index=True)
-        if train["mol_id"].iloc[0].startswith("T") and len(train) == 150 and "サンプル" not in st.session_state.get("_note", ""):
-            st.caption("サンプルデータ使用時: y は Crippen logP＋ノイズの擬似値（実測値ではありません）。")
+        if st.session_state.get("train_is_sample"):
+            st.caption("サンプルデータ使用中: y は Crippen logP＋ノイズの擬似値で、実測値ではありません。")
     if st.session_state.get("lib_df") is not None:
         n = int(st.session_state["lib_df"]["canonical_smiles"].isin(set(train["canonical_smiles"])).sum())
         st.caption(f"ライブラリのうち学習データと一致する分子: {n} 件（Step3で is_known として残します）")
@@ -72,6 +117,8 @@ def render() -> None:
     if not cfg.blocks:
         st.error("特徴量セットを1つ以上選択してください")
         return
+
+    _load_model_ui()
 
     st.subheader("③ モデル構築・交差検証")
     ok, why = lightgbm_available()
@@ -109,6 +156,16 @@ def render() -> None:
     r.dataframe(art.cv.fold_metrics.round(4), width="stretch", hide_index=True)
     st.caption("精度を確認したら、ステップ3で予測対象ライブラリへ一括予測します。")
 
+    st.subheader("④ 信頼性の検証")
+    st.caption(
+        "ステップ3で使う「不確実性」と「AD判定」が、**このデータで実際の誤差と対応しているか**を確認します。"
+        "対応していない指標で絞り込んでも、誤差は減りません。"
+    )
+    with st.expander("不確実性・ADが機能しているかを見る", expanded=False):
+        render_training_reliability(art)
+
     with st.expander("学習データセット（SMILES＋物性＋特徴量）をダウンロード"):
         meta = pd.DataFrame({"mol_id": art.train_ids, "canonical_smiles": art.train_smiles, "y": art.y})
         dataset_download("学習データセットCSV", meta, art, art.X_train, "train_dataset", "dl_train", Z=art.Z_train)
+
+    _save_model_ui(art)

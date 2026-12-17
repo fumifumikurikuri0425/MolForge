@@ -150,6 +150,9 @@ def build_molecule(scaffold: Chem.Mol, sites: list[Site], ligand_smiles: dict[st
         for a in work.GetAtoms():
             a.ClearProp("_site") if a.HasProp("_site") else None
         Chem.SanitizeMol(work)
+        # 明示的なHを暗黙のHへ（`*[H]` による無置換が、無置換の母骨格と同一分子に集約されるように）。
+        # 立体の表現に必要なHは RemoveHs が残す。
+        work = Chem.RemoveHs(work)
         return Chem.MolToSmiles(work)
     except Exception:
         return None

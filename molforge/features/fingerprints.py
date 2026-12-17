@@ -88,8 +88,11 @@ def _frame(arr: np.ndarray, prefix: str) -> pd.DataFrame:
     return pd.DataFrame(arr, columns=[f"{prefix}_{i}" for i in range(arr.shape[1])])
 
 
-def block_frame(smiles: list[str], block: str, cfg: FeatureConfig) -> pd.DataFrame:
-    """1ブロック分の生特徴量。列名は '{block}_{i}'（Mordredは '{block}__{記述子名}'）。"""
+def block_frame(smiles: list[str], block: str, cfg: FeatureConfig, progress=None) -> pd.DataFrame:
+    """1ブロック分の生特徴量。列名は '{block}_{i}'（Mordredは '{block}__{記述子名}'）。
+
+    progress(fraction) はブロック内の進捗（Mordredのみ報告する）。
+    """
     if block == "morgan":
         return _frame(morgan_matrix(smiles, cfg.morgan_radius, cfg.morgan_nbits, cfg.morgan_count), "morgan")
     if block == "maccs":
@@ -99,5 +102,5 @@ def block_frame(smiles: list[str], block: str, cfg: FeatureConfig) -> pd.DataFra
     if block == "mordred":
         from molforge.features.mordred2d import mordred_frame
 
-        return mordred_frame(smiles)
+        return mordred_frame(smiles, progress=progress)
     raise ValueError(block)

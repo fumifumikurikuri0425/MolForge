@@ -9,7 +9,7 @@ import streamlit as st
 from molforge.analysis import rgroup
 from molforge.analysis.highlight import bit_contributions, draw_highlight_svg, highlight_vmax, molecule_contributions
 from molforge.analysis.shap_utils import compute_importance
-from molforge.schema import SMILES_COL
+from molforge.schema import SMILES_COL, smiles_hash
 from ui.common import need
 
 
@@ -42,6 +42,19 @@ def _scaffold_header() -> None:
         r.code(meta["scaffold"], language=None)
 
 
+def _model_key(art) -> str:
+    """モデルを一意に識別する文字列。再学習後に古い寄与を返さないためキャッシュキーに含める。"""
+    return f"{art.model_name}|{sorted(art.cfg.to_dict().items())}|{smiles_hash(art.train_smiles)}|{art.seed}"
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def _cached_contributions(
+    mol_ids: tuple[str, ...], rows: tuple[int, ...], model_key: str, _art, _X
+) -> list[dict[int, float]]:
+    """ページ送りのたびに再計算しないようキャッシュ（_付き引数はハッシュ対象外）。"""
+    return molecule_contributions(_art.pipeline, _X, list(rows), _art.cfg)
+
+
 def _grid(art, df: pd.DataFrame, ctx) -> None:
     """多数分子のハイライトをカード状に一覧表示（ページング・共通色スケール）。"""
     src_opts = ["ライブラリ全体"]
@@ -69,7 +82,7 @@ def _grid(art, df: pd.DataFrame, ctx) -> None:
     pos = [int(df.index[df.mol_id == m][0]) for m in chunk["mol_id"]]
     smis = chunk[SMILES_COL].tolist()
     with st.spinner(f"{len(chunk)}分子の寄与を計算中…"):
-        contribs = molecule_contributions(art.pipeline, ctx["X_lib"], df[SMILES_COL].tolist(), pos, art.cfg)
+        contribs = _cached_contributions(tuple(chunk["mol_id"]), tuple(pos), _model_key(art), art, ctx["X_lib"])
         vmax = highlight_vmax(smis, art.cfg, contribs) if shared else None
         items = []
         for (_, row), smi, ct in zip(chunk.iterrows(), smis, contribs):

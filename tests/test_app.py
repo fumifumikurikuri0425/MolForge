@@ -97,3 +97,64 @@ def test_next_and_prev_buttons_navigate():
     next(b for b in at.button if b.key == "btn_prev").click()
     at.run()
     assert at.session_state["step"] == 3
+
+
+def _trained_app(n_lib=30):
+    import pandas as pd
+    from molforge.schema import normalize_table
+
+    at = _at()
+    s = pd.read_csv("data/sample_train.csv")
+    train, _ = normalize_table(s.head(60), "smiles", id_prefix="T")
+    lib, _ = normalize_table(pd.DataFrame({"smiles": s.smiles[60:60 + n_lib]}), "smiles", id_prefix="L")
+    at.session_state["train_df"], at.session_state["lib_df"] = train, lib
+    at.session_state["step"] = 2
+    at.run()
+    next(b for b in at.button if "学習・CV" in b.label).click()
+    at.run()
+    return at
+
+
+def test_step2_shows_reliability_verdict():
+    """不確実性が誤差と対応していないサンプルデータで、警告が出ること。"""
+    at = _trained_app()
+    assert not at.exception, at.exception
+    assert at.session_state["art"].cv.has_reliability
+    texts = [w.value for w in at.warning] + [m.value for m in at.markdown] + [s.value for s in at.success]
+    assert any("Spearman" in t for t in texts), "信頼性の判定が表示されていない"
+    assert any("機能していません" in t for t in texts), "弱い指標への警告が出ていない"
+
+
+def test_step3_shows_ad_threshold_evidence():
+    at = _trained_app()
+    at.session_state["step"] = 3
+    at.run()
+    next(b for b in at.button if "一括予測" in b.label).click()
+    at.run()
+    assert not at.exception, at.exception
+    caps = [c.value for c in at.caption]
+    assert any("AD内の RMSE" in c for c in caps), "閾値の根拠が表示されていない"
+    assert any("不確実性" in c and "ρ=" in c for c in caps), "不確実性の注意書きが出ていない"
+
+
+def test_model_save_load_through_ui():
+    from molforge.persistence import load_artifact, save_artifact
+
+    at = _trained_app()
+    art = at.session_state["art"]
+    loaded, _ = load_artifact(save_artifact(art))
+    at.session_state["art"] = None
+    at.run()
+    at.session_state["art"] = loaded  # 読み込み相当
+    at.session_state["step"] = 3
+    at.run()
+    assert not at.exception, at.exception
+
+
+def test_substituent_presets_render_in_step1():
+    at = _at()
+    at.session_state["step"] = 1
+    at.run()
+    assert not at.exception, at.exception
+    labels = [m.label for m in at.multiselect]
+    assert any("プリセット" in str(lbl) for lbl in labels), "プリセット選択が出ていない"

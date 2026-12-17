@@ -1,6 +1,8 @@
 """UI共通: キャッシュ付き特徴量計算、図、CSV読み込み。"""
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -8,18 +10,49 @@ import streamlit as st
 
 from molforge.features.cache import compute_features
 from molforge.features.fingerprints import FeatureConfig
-from molforge.schema import SMILES_COL, normalize_table
+from molforge.schema import SMILES_COL, normalize_table, smiles_hash
 
 
-@st.cache_data(show_spinner=False, max_entries=8)
-def cached_features(smiles: tuple[str, ...], cfg_dict: dict) -> pd.DataFrame:
-    """@st.cache_data（メモリ）+ ディスクキャッシュ（features/cache.py）の二段構え。"""
-    return compute_features(list(smiles), FeatureConfig(**cfg_dict))
+BLOCK_LABELS = {"morgan": "Morgan FP", "maccs": "MACCS Keys", "rdkit": "RDKit FP", "mordred": "Mordred 2D"}
+
+# プロセス内メモ。@st.cache_data は「キャッシュ関数の中から st 要素を更新できない」ため使えない
+# （進捗バーを出したい）。モジュール変数は再実行をまたいで残るので同じ役割を果たす。
+_MEMO: dict[str, pd.DataFrame] = {}
+_MEMO_ORDER: list[str] = []
+_MEMO_MAX = 6
+
+
+def _memo_key(smiles: list[str], cfg: FeatureConfig) -> str:
+    return smiles_hash(smiles) + json.dumps(cfg.to_dict(), sort_keys=True)
 
 
 def features_with_progress(smiles: list[str], cfg: FeatureConfig, label: str = "特徴量を計算中") -> pd.DataFrame:
-    with st.spinner(f"{label}（{', '.join(cfg.blocks)} / {len(smiles):,}件）。Mordredは初回に時間がかかります"):
-        return cached_features(tuple(smiles), cfg.to_dict())
+    """ブロックごとの進捗をバーで出す（Mordredは分子数が多いと時間がかかるため）。
+
+    1度計算したものはプロセス内メモから即座に返す（ディスクキャッシュの読み直しも省く）。
+    """
+    key = _memo_key(smiles, cfg)
+    hit = _MEMO.get(key)
+    if hit is not None:
+        return hit
+
+    bar = st.progress(0.0, text=f"{label}（{len(smiles):,}件）")
+
+    def on_progress(block: str, frac: float) -> None:
+        name = BLOCK_LABELS.get(block, block)
+        text = f"{label}: 完了" if block == "done" else f"{label}: {name}（{len(smiles):,}件）"
+        bar.progress(min(max(frac, 0.0), 1.0), text=text)
+
+    try:
+        df = compute_features(list(smiles), cfg, progress=on_progress)
+    finally:
+        bar.empty()
+
+    _MEMO[key] = df
+    _MEMO_ORDER.append(key)
+    while len(_MEMO_ORDER) > _MEMO_MAX:
+        _MEMO.pop(_MEMO_ORDER.pop(0), None)
+    return df
 
 
 def read_csv_upload(file, key: str, id_prefix: str, require_target: bool = False):

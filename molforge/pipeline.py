@@ -50,7 +50,10 @@ def train_model(
     """CV → 全データで最終fit → AD/不確実性用の参照(kNN)構築。"""
     y = np.asarray(y, dtype=float)
     pipe = make_pipeline(model_name, seed=seed, max_missing=max_missing, scale=scale)
-    cv = cross_validate(pipe, X_train, y, n_splits=n_splits, seed=seed)
+    cv = cross_validate(
+        pipe, X_train, y, n_splits=n_splits, seed=seed,
+        collect_reliability=True, model_name=model_name, smiles=list(train_smiles),
+    )
     final = clone(pipe).fit(X_train, y)
     Z = final.named_steps["prep"].transform(X_train).to_numpy()
     return ModelArtifact(

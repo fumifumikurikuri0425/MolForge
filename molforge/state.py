@@ -34,6 +34,7 @@ def init() -> None:
         "lib_df": None,
         "lib_meta": None,
         "train_df": None,
+        "train_is_sample": False,
         "art": None,
         "pred_df": None,
         "pred_ctx": None,
@@ -72,10 +73,11 @@ def set_library(df, meta: dict | None = None) -> None:
         _clear_downstream("lib_df")
 
 
-def set_train(df) -> None:
+def set_train(df, is_sample: bool = False) -> None:
     h = None if df is None else smiles_hash(df["canonical_smiles"]) + smiles_hash(df["y"].astype(str))
     changed = h != st.session_state.get("hash_train")
     st.session_state["train_df"] = df
+    st.session_state["train_is_sample"] = is_sample  # 擬似データの注記を出すか
     st.session_state["hash_train"] = h
     if changed:
         _clear_downstream("train_df")
