@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 from rdkit import Chem
 from rdkit.Chem import Draw
-from streamlit_ketcher import st_ketcher
+from molforge.ketcher import bundled_version, ketcher_editor as st_ketcher, using_official
 
 from molforge import state
 from molforge.library import builder
@@ -78,15 +78,19 @@ PRESET_PLACEHOLDER = "（選択してください）"
 KETCHER_HOWTO = """
 **近道**: 上の「よく使う骨格から始める」で、アントラセンなど定番の骨格を置換位置つきで入れられます。
 
-**Ketcherで自分で描く場合**
+**Ketcherで自分で描く場合**（公式Ketcher 3.21 を実際に操作して確認した手順）
 1. **不要な構造を消す**: 最初に表示されているベンゼン（R1/R2つき）が残っていると、母骨格が2つの分子に分かれて
-   エラーになります。左上のツールバーの **Clear Canvas**（ゴミ箱）でキャンバスを空にしてください。
+   エラーになります（縮合環を置くと、残った構造に融合してしまうこともあります）。
+   上部ツールバーの **Clear Canvas** でキャンバスを空にしてください。
 2. **縮合環を置く**: 縮合環（ナフタレン、アントラセンなど）は、画面下のリングのボタンにはありません。
-   下のツールバー右端の **Custom Templates（Shift+T）** を開き、
-   **Template Library → Aromatics → Anthracene** を選んで、キャンバスをクリックします。
-3. **置換位置にR基を付ける**: 左のツールバーの **R-Group Label Tool（R1のアイコン、⌘+R）** を選び、
-   置換したい原子をクリック → ダイアログで **R1** を選んで **Apply**。もう1か所は **R2** にします。
-4. **右下の Apply**: Ketcher右下の **Apply** を押すと、下の母骨格SMILES欄に反映されます。
+   下のツールバー右端の **Structure Library（Shift+T）** を開き、
+   **Template Library → Aromatics → Anthracene** を選んで、空いている場所をクリックします。
+3. **置換位置を作る（R基の付け方）**:
+   ① 左のツールバーの **Single Bond（1）** を選び、置換したい環の原子をクリックして、外向きに結合を1本伸ばします。
+   ② **R-Group Label Tool（⌘+R）** を選び、**伸ばした結合の先端**をクリック → ダイアログで **R1** を選んで **Apply**。
+   もう1か所は同じ手順で **R2** にします。
+   ⚠️ 環の原子そのものにR-Group Label Toolを使うと、その原子がR1に**置き換わって環が壊れます**。必ず先端に付けてください。
+4. **Apply**: 下の **Apply** を押すと、母骨格SMILES欄に反映されます。
 """
 
 
@@ -115,6 +119,11 @@ def _scaffold_input() -> str:
         on_change=_apply_preset,
         help="アントラセンなど定番の骨格を、置換位置つきで入れます。入れた後にKetcherで編集もできます。",
     )
+    if not using_official():
+        st.warning(
+            "従来の（古い）Ketcherで動いています。縮合環の描画や表示が崩れる場合は、"
+            "ターミナルで `uv run python scripts/fetch_ketcher.py` を実行して公式の最新版を導入し、アプリを再起動してください。"
+        )
     drawn = st_ketcher(ss["ketcher_init"], height=KETCHER_HEIGHT, key=f"ketcher_{ss['ketcher_ver']}")
     st.caption(
         "Ketcherで描いたあと、**右下の「Apply」を押す**と下のSMILES欄に反映されます"

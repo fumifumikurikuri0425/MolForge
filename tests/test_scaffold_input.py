@@ -185,7 +185,7 @@ def test_howto_mentions_the_real_button_names(run):
     """案内の手順が、実際のKetcherで確認したボタン名と一致していること。"""
     from ui.step1_library import KETCHER_HOWTO
 
-    for name in ("Clear Canvas", "Custom Templates", "Aromatics", "Anthracene", "R-Group Label Tool", "Apply"):
+    for name in ("Clear Canvas", "Structure Library", "Aromatics", "Anthracene", "Single Bond", "R-Group Label Tool", "Apply"):
         assert name in KETCHER_HOWTO, name
     at, _ = run([None])
     assert any("Ketcherの使い方" in (e.label or "") for e in at.expander)
@@ -210,3 +210,68 @@ def test_anthracene_without_r_groups_tells_the_user_how_to_add_them(run):
     at.run()
     errs = " ".join(e.value for e in at.error)
     assert "R-Group Label Tool" in errs
+
+
+def test_howto_warns_not_to_label_ring_atoms_directly():
+    """R-Group Label Tool を環の原子に直接使うと、その原子がR1に置き換わって環が壊れる（実機で確認）。
+    案内が「結合を伸ばして、その先端に付ける」手順になっていること。"""
+    from ui.step1_library import KETCHER_HOWTO
+
+    assert "先端" in KETCHER_HOWTO and "Single Bond" in KETCHER_HOWTO
+    assert "置き換わって" in KETCHER_HOWTO  # 誤用の警告
+
+
+# ---- 公式Ketcher 3.21 が実際に返した文字列（実ブラウザで操作して取得）---------------------
+# アントラセンの9,10位に「結合を伸ばして、先端にR1/R2」を付けて Apply したもの。
+KETCHER_321_ANTHRACENE_9_10 = "C1=C2C(C%91=C3C=CC=CC3=C%922)=CC=C1.[*:1]%92.[*:2]%91 |$;;;;;;;;;;;;;;_R1;_R2$|"
+# 同じ操作を、環の原子に直接R-Group Label Toolで付けてしまった場合（環が壊れて、2つに分かれた構造になる）
+KETCHER_321_RING_ATOMS_RELABELED = "C1=C%91C%92=CC=C1.[*:1]%91=C1C%91C=CC=C1.[*:2]%92=%91 |$;;;;;;_R1;;;;;;;_R2$|"
+
+
+def test_real_ketcher_321_output_generates_9_10_dimethylanthracene():
+    """実機の出力を、アプリの解析と生成にそのまま通して、期待どおりの分子ができること。"""
+    from rdkit import Chem
+
+    from molforge.library.builder import build_library, parse_scaffold
+
+    mol, sites, errors = parse_scaffold(KETCHER_321_ANTHRACENE_9_10)
+    assert not errors and sorted(s.name for s in sites) == ["R1", "R2"]
+    assert len(Chem.GetMolFrags(mol)) == 1
+    df, rep, failed = build_library(KETCHER_321_ANTHRACENE_9_10, {"R1": ["*C"], "R2": ["*C"]})
+    assert not rep.errors and not failed
+    assert df.canonical_smiles.iloc[0] == Chem.MolToSmiles(Chem.MolFromSmiles("Cc1c2ccccc2c(C)c2ccccc12"))
+    df2, _, _ = build_library(KETCHER_321_ANTHRACENE_9_10, {"R1": ["*C", "*O", "*F"], "R2": ["*C", "*Cl"]})
+    assert len(df2) == 6 and all("." not in x for x in df2.canonical_smiles)
+
+
+def test_mislabeled_ring_atoms_do_not_silently_produce_a_wrong_library():
+    """環の原子をR基に置き換えてしまった構造は、誤った分子を黙って作らないこと（エラーか、少なくとも混合物にしない）。"""
+    from molforge.library.builder import build_library
+
+    df, rep, _ = build_library(KETCHER_321_RING_ATOMS_RELABELED, {"R1": ["*C"], "R2": ["*C"]})
+    assert df.empty or all("." not in x for x in df.canonical_smiles)
+
+
+# ---- 公式Ketcherへの切り替え ------------------------------------------------------------
+
+def test_wrapper_falls_back_to_the_old_component_when_the_official_build_is_missing(monkeypatch):
+    import molforge.ketcher as mk
+
+    monkeypatch.setattr(mk, "BUNDLE", Path("/nonexistent/ketcher"))
+    assert not mk.using_official() and mk.bundled_version() is None
+    called = {}
+    import streamlit_ketcher
+
+    monkeypatch.setattr(streamlit_ketcher, "st_ketcher", lambda v, **kw: called.setdefault("v", v) or v)
+    assert mk.ketcher_editor("CCO", height=300, key="x") == "CCO" and called["v"] == "CCO"
+
+
+def test_old_ketcher_warning_is_shown_only_when_the_official_build_is_missing(run, monkeypatch):
+    import ui.step1_library as s1
+
+    monkeypatch.setattr(s1, "using_official", lambda: False)
+    at, _ = run([None])
+    assert any("fetch_ketcher.py" in w.value for w in at.warning)
+    monkeypatch.setattr(s1, "using_official", lambda: True)
+    at2, _ = run([None])
+    assert not any("fetch_ketcher.py" in w.value for w in at2.warning)

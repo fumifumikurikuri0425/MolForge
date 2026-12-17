@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>MolForge Ketcher</title>
+<style>
+  html, body { margin: 0; padding: 0; font-family: "Source Sans Pro", sans-serif; }
+  #wrap { display: flex; flex-direction: column; }
+  #k { width: 100%; border: 1px solid #d5dae0; border-radius: 4px; box-sizing: border-box; }
+  #bar { display: flex; justify-content: space-between; align-items: center; padding: 8px 0 0; }
+  #msg { font-size: 12px; color: #666; }
+  button { font: inherit; font-size: 13px; padding: 4px 14px; border: 1px solid #aaa; border-radius: 4px;
+           background: #fff; cursor: pointer; }
+  button.primary { background: #167782; border-color: #167782; color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <!-- 公式の Ketcher standalone ビルド（scripts/fetch_ketcher.py で ./ketcher に展開される） -->
+  <iframe id="k" src="./ketcher/index.html"></iframe>
+  <div id="bar">
+    <span id="msg">Ketcherを読み込み中…</span>
+    <span><button id="reset">Reset</button> <button id="apply" class="primary">Apply</button></span>
+  </div>
+</div>
+<script>
+/* Streamlit コンポーネントの通信（postMessage）を直接実装している。npm のビルドは不要。 */
+const send = (type, data = {}) =>
+  window.parent.postMessage({ isStreamlitMessage: true, type, ...data }, "*");
+const frame = document.getElementById("k");
+const msg = document.getElementById("msg");
+const applyBtn = document.getElementById("apply");
+const resetBtn = document.getElementById("reset");
+let initial = null;       // 最初に渡された構造
+let loadedFor = null;     // すでにエディタへ読み込んだ構造（同じ値なら描画を上書きしない）
+let height = 700;
+
+function setHeight(h) { height = h; frame.style.height = (h - 44) + "px"; send("streamlit:setFrameHeight", { height: h }); }
+
+function ketcher() {
+  const w = frame.contentWindow;
+  return w && w.ketcher ? w.ketcher : null;
+}
+
+async function loadMolecule(smiles) {
+  const k = ketcher();
+  if (!k) return false;
+  try {
+    if (smiles) await k.setMolecule(smiles); else await k.editor.clear();
+    loadedFor = smiles;
+    msg.textContent = "描画したら右の「Apply」を押してください";
+    return true;
+  } catch (e) { msg.textContent = "構造を読み込めませんでした: " + e; return false; }
+}
+
+// Ketcher が起動するまで待ってから、最初の構造を入れる
+let waitTimer = setInterval(async () => {
+  if (initial === null) return;
+  if (!ketcher()) return;
+  if (loadedFor === initial) { clearInterval(waitTimer); return; }
+  if (await loadMolecule(initial)) clearInterval(waitTimer);
+}, 300);
+
+applyBtn.onclick = async () => {
+  const k = ketcher();
+  if (!k) { msg.textContent = "Ketcherがまだ起動していません"; return; }
+  try {
+    const smiles = await k.getSmiles();
+    send("streamlit:setComponentValue", { value: smiles, dataType: "json" });
+    msg.textContent = "反映しました";
+  } catch (e) { msg.textContent = "SMILESを取得できませんでした: " + e; }
+};
+resetBtn.onclick = () => loadMolecule(initial);
+
+window.addEventListener("message", (event) => {
+  if (!event.data || event.data.type !== "streamlit:render") return;
+  const a = event.data.args || {};
+  if (a.height && a.height !== height) setHeight(a.height);
+  const mol = a.molecule || "";
+  if (initial === null || mol !== initial) {   // 渡された構造が変わったときだけ描き直す（プリセット選択など）
+    initial = mol;
+    loadedFor = null;
+    clearInterval(waitTimer);
+    waitTimer = setInterval(async () => { if (ketcher() && await loadMolecule(initial)) clearInterval(waitTimer); }, 300);
+  }
+});
+
+send("streamlit:componentReady", { apiVersion: 1 });
+setHeight(height);
+</script>
+</body>
+</html>

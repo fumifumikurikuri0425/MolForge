@@ -6,3 +6,6 @@ __pycache__/
 .env.*
 .DS_Store
 .pytest_cache/
+
+# 公式Ketcherのビルド（scripts/fetch_ketcher.py で取得。大きいのでコミットしない）
+molforge/ketcher_component/frontend/ketcher/
