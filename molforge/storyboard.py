@@ -136,6 +136,90 @@ SHIFTS: tuple[tuple[str, str, str], ...] = (
     ("知見の共有", "個人の頭の中", "保存したモデルとCSVで共有できる"),
 )
 
+# ---- アプリの概要 -------------------------------------------------------------
+
+OVERVIEW = (
+    "化学構造（SMILES）と実測した物性値から予測モデルを作り、まだ合成していない候補分子の物性を予測します。"
+    "予測の信頼度（適用範囲・不確実性）を確かめながら絞り込み、どの置換基が効いているかまで見られます。"
+    "ブラウザ上で完結し、プログラムを書く必要はありません。"
+)
+
+IO_INPUTS: tuple[str, ...] = (
+    "実測データのCSV（SMILES と 物性値）",
+    "予測したい候補（母骨格＋置換基から生成、または候補のCSV）",
+)
+
+IO_OUTPUTS: tuple[str, ...] = (
+    "予測値つきの候補リスト（CSV出力可）",
+    "各候補が適用範囲(AD)の内か外か、予測の不確実性",
+    "合成しやすさの目安（SAscore）と、既知化合物かどうかのフラグ",
+    "置換基ごとの傾向、分子上の寄与の色分け、特徴量の重要度",
+    "学習済みモデルの保存（次回は学習せずに読み込める）",
+)
+
+# 図のノード用の短いラベル（IO_INPUTS / IO_OUTPUTS と同じ順・同じ件数）
+IO_INPUTS_SHORT: tuple[str, ...] = ("実測データCSV", "予測したい候補")
+IO_OUTPUTS_SHORT: tuple[str, ...] = ("予測値つき候補リスト", "AD判定・不確実性", "SAscore・既知フラグ", "置換基の傾向・寄与", "保存モデル")
+
+ENTRY_NOTE = (
+    "自分のデータを使う場合は、**ステップ②（学習データの読み込み）から始めるのが確実**です。"
+    "候補リストに既知フラグを正しく付けるために、先に学習データを読み込んでおきます。"
+)
+
+
+@dataclass(frozen=True)
+class Feature:
+    step: int
+    name: str
+    headline: str
+    capabilities: tuple[str, ...]  # 実装済みの機能だけを書く
+
+
+FEATURES: tuple[Feature, ...] = (
+    Feature(
+        1, "ライブラリ構築", "予測したい候補分子のリストを用意する",
+        (
+            "母骨格を描き、置換位置ごとの置換基の全組み合わせを自動生成",
+            "置換基はプリセットから追加でき、構造を確認してから生成できる",
+            "重複の集約、既知化合物のフラグ、合成しやすさ(SAscore)の算出",
+            "既存のSMILES CSVをそのまま候補として投入することも可能",
+        ),
+    ),
+    Feature(
+        2, "特徴量・モデル学習", "実測データから予測モデルを作り、精度と信頼性を確かめる",
+        (
+            "特徴量: Morgan Fingerprint・MACCS Keys・RDKit Fingerprint・Mordred 2D",
+            "モデル: Ridge・Random Forest・LightGBM・GPR",
+            "交差検証による精度確認とParity Plot",
+            "適用範囲(AD)と不確実性が、実際の誤差と対応しているかの検証",
+            "学習済みモデルの保存と再読込",
+        ),
+    ),
+    Feature(
+        3, "予測・AD・絞り込み", "候補を一括予測し、条件で絞り込んで合成候補を決める",
+        (
+            "候補の一括予測と、予測の不確実性",
+            "適用範囲(AD)の判定（類似度・距離の2方式）と閾値の即時調整",
+            "予測値・AD・合成しやすさ・既知かどうかで絞り込み、CSVで出力",
+        ),
+    ),
+    Feature(
+        4, "構造解析・寄与可視化", "どの置換基・どの部分構造が物性を動かしているかを確かめる",
+        (
+            "置換基ごとの傾向を、構造つきのランキングで確認",
+            "分子上の部分構造の寄与を色分けし、多数の分子を一覧で比較",
+            "SHAP・特徴量重要度による、効いている特徴量の確認",
+        ),
+    ),
+)
+
+AUDIENCE_WHO = "材料・機能性化学の研究者。実測は数十〜数百件で、候補は全部は作れないほど多い。"
+AUDIENCE_WHEN: tuple[str, ...] = (
+    "どの候補から合成するか、優先順位をつけたいとき",
+    "過去に貯まった測定データを、次の判断に使いたいとき",
+    "どの置換基・部分構造が物性に効いているかを知りたいとき",
+)
+
 # 期待値を正しく置くための、向いていないケース
 LIMITS: tuple[str, ...] = (
     "学習データと構造の系統が大きく離れた候補（適用範囲(AD)の外と判定され、予測は当てになりません）",
@@ -158,6 +242,8 @@ def steps_text(steps: tuple[int, ...]) -> str:
 
 README_START = "<!-- workflow:start -->"
 README_END = "<!-- workflow:end -->"
+OVERVIEW_START = "<!-- overview:start -->"
+OVERVIEW_END = "<!-- overview:end -->"
 
 
 def _cell(text: str) -> str:
@@ -260,8 +346,78 @@ def readme_block() -> str:
             "## ユーザーストーリー",
             "",
             stories_md(),
+        ]
+    )
+
+
+# ---- 概要の README 生成 -------------------------------------------------------
+
+def features_table_md() -> str:
+    """主な機能の表（Markdown）。Mermaidが描画されない環境でも読める。"""
+    rows = ["| 画面 | 機能 | できること |", "|---|---|---|"]
+    for f in FEATURES:
+        caps = "<br>".join(f"・{_cell(c)}" for c in f.capabilities)
+        rows.append(f"| {steps_text((f.step,))} | **{_cell(f.name)}** | {_cell(f.headline)}<br>{caps} |")
+    return "\n".join(rows)
+
+
+def overview_mermaid() -> str:
+    """入力 → 処理（ステップ①〜④）→ 出力 の流れ（GitHubが標準で描画する）。"""
+    lines = ["```mermaid", "flowchart LR"]
+    lines.append('  subgraph INPUT["入力"]')
+    lines.append("    direction TB")
+    for i, t in enumerate(IO_INPUTS_SHORT):
+        lines.append(f'    i{i}["{_mm(t)}"]')
+    lines.append("  end")
+    lines.append('  subgraph PROCESS["処理（4つのステップ）"]')
+    lines.append("    direction TB")
+    for f in FEATURES:
+        lines.append(f'    p{f.step}["{CIRCLED[f.step]} {_mm(f.name)}<br/>{_mm(f.headline)}"]')
+    for a, b in zip(FEATURES, FEATURES[1:]):
+        lines.append(f"    p{a.step} --> p{b.step}")
+    lines.append("  end")
+    lines.append('  subgraph OUTPUT["出力"]')
+    lines.append("    direction TB")
+    for i, t in enumerate(IO_OUTPUTS_SHORT):
+        lines.append(f'    o{i}["{_mm(t)}"]')
+    lines.append("  end")
+    lines.append("  INPUT ==> PROCESS")
+    lines.append("  PROCESS ==> OUTPUT")
+    lines.append("```")
+    return "\n".join(lines)
+
+
+def overview_block() -> str:
+    """README の概要マーカー間に入る内容の全体。"""
+    return "\n".join(
+        [
+            OVERVIEW,
             "",
-            "## 向いていないケース",
+            "### 入力と出力",
+            "",
+            "**入力**",
+            "",
+            "\n".join(f"- {x}" for x in IO_INPUTS),
+            "",
+            "**出力**",
+            "",
+            "\n".join(f"- {x}" for x in IO_OUTPUTS),
+            "",
+            overview_mermaid(),
+            "",
+            f"※ {ENTRY_NOTE.replace('**', '')}",
+            "",
+            "### 主な機能",
+            "",
+            features_table_md(),
+            "",
+            "### こんな人・場面向け",
+            "",
+            f"- **対象**: {AUDIENCE_WHO}",
+            "- **こんなときに**",
+            "\n".join(f"  - {x}" for x in AUDIENCE_WHEN),
+            "",
+            "### 向いていないケース",
             "",
             "\n".join(f"- {x}" for x in LIMITS),
         ]

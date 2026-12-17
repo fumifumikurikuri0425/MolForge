@@ -198,25 +198,52 @@ def test_step4_rgroup_shows_substituent_structures():
     assert any("平均" in c.value and "n=" in c.value for c in at.caption)
 
 
-def test_home_shows_workflow_change_and_stories():
+def test_home_shows_overview_first_then_workflow_change():
     from molforge import storyboard
 
     at = _at()
     assert at.session_state["step"] == 0
     assert not at.exception, at.exception
+    heads = [h.value for h in at.subheader]
+    # 概要が、前後比較より先に出る
+    assert "アプリの概要" in heads and "これまでと何が変わるか" in heads
+    assert heads.index("アプリの概要") < heads.index("これまでと何が変わるか") < heads.index("ユーザーストーリー")
     body = " ".join([m.value for m in at.markdown] + [c.value for c in at.caption] + [s.value for s in at.success])
-    heads = " ".join(h.value for h in at.subheader)
-    assert "これまでと何が変わるか" in heads and "ユーザーストーリー" in heads and "変わること" in heads
-    # 全工程で「これまで」「MolForgeでは」の両方が出ている
+    # 概要: 何か・入出力・4機能・対象
+    assert storyboard.OVERVIEW in body
+    for t in storyboard.IO_INPUTS + storyboard.IO_OUTPUTS:
+        assert t in body, t
+    for f in storyboard.FEATURES:
+        assert f.name in body, f.name
+        for c in f.capabilities:
+            assert c in body, c
+    assert storyboard.AUDIENCE_WHO in body
+    for x in storyboard.AUDIENCE_WHEN:
+        assert x in body, x
+    # 前後比較とストーリー（従来どおり）
     for p in storyboard.WORKFLOW_PHASES:
-        assert p.phase in body, p.phase
-        assert p.before in body and p.after in body, p.phase
-        assert p.outcome in body, p.phase
-    # ストーリー3件（役割・したいこと・アウトカムまで）
+        assert p.before in body and p.after in body and p.outcome in body, p.phase
     for st_ in storyboard.STORIES:
-        assert st_.title in body, st_.title
-        assert st_.want in body and st_.outcome in body, st_.title
-    assert "擬似値" in body  # サンプルが実測値でない旨
+        assert st_.title in body and st_.outcome in body, st_.title
+    assert "擬似値" in body
+
+
+def test_home_no_longer_duplicates_overview_sections_at_the_bottom():
+    """概要へ統合した「得られるもの」「4ステップの流れ」が、下部に重複して残っていないこと。"""
+    at = _at()
+    heads = [h.value for h in at.subheader]
+    assert "得られるもの" not in heads and "4ステップの流れ" not in heads
+    assert "用意するもの" in heads  # こちらは残す
+    # ステップ②から始める注意は1か所だけ
+    body = " ".join([c.value for c in at.caption] + [m.value for m in at.markdown])
+    assert body.count("ステップ②（学習データの読み込み）から始めるのが確実") == 1
+
+
+def test_home_points_to_the_demo_from_the_overview():
+    at = _at()
+    caps = " ".join(c.value for c in at.caption)
+    assert "まず動かしてみる" in caps
+    assert any(b.key == "run_demo" for b in at.button)
 
 
 def test_one_click_demo_prepares_every_step():

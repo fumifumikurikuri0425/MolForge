@@ -40,13 +40,7 @@ DATA_REQUIREMENTS = """
 - 候補構造のSMILESを含むCSVを投入する（ステップ1のCSVタブ）
 """
 
-OUTCOMES = [
-    "予測値つきの候補リスト（CSV出力可）",
-    "各候補が適用範囲(AD)の内か外か、予測の不確実性",
-    "合成しやすさの目安（SAscore）と、既知化合物かどうかのフラグ",
-    "置換基ごとの傾向、分子上の寄与の色分け、特徴量の重要度",
-    "学習済みモデルの保存（次回は学習せずに読み込める）",
-]
+OUTCOMES = list(storyboard.IO_OUTPUTS)  # 概要の「出力」と同一の文面を共有
 
 STEP_GUIDE: dict[int, dict[str, str]] = {
     1: {
@@ -202,3 +196,64 @@ def render_stories() -> None:
 def render_limits() -> None:
     for x in storyboard.LIMITS:
         st.markdown(f"- {x}")
+
+
+def _arrow(col) -> None:
+    """流れ図の矢印。HTMLは使わず、標準部品だけで縦位置を合わせる。"""
+    for _ in range(3):
+        col.write("")
+    col.markdown("### ➡️")
+
+
+def render_io_flow() -> None:
+    """入力 → 処理（4ステップ） → 出力 の流れ図。標準部品だけで組む。"""
+    cols = st.columns([4, 1, 5, 1, 4])
+    with cols[0].container(border=True):
+        st.markdown("**入力**")
+        for t in storyboard.IO_INPUTS:
+            st.markdown(f"- {t}")
+    _arrow(cols[1])
+    with cols[2].container(border=True):
+        st.markdown("**処理（4つのステップ）**")
+        for i, f in enumerate(storyboard.FEATURES):
+            st.markdown(f"**{storyboard.CIRCLED[f.step]} {f.name}**")
+            st.caption(f.headline)
+            if i < len(storyboard.FEATURES) - 1:
+                st.markdown("↓")
+    _arrow(cols[3])
+    with cols[4].container(border=True):
+        st.markdown("**出力**")
+        for t in storyboard.IO_OUTPUTS:
+            st.markdown(f"- {t}")
+    st.caption(storyboard.ENTRY_NOTE)
+
+
+def render_features() -> None:
+    """主な機能の一覧（4件）。各カードにステップ番号と、できることを並べる。"""
+    for f in storyboard.FEATURES:
+        with st.container(border=True):
+            st.markdown(f"**{storyboard.steps_text((f.step,))}　{f.name}**　{f.headline}")
+            for c in f.capabilities:
+                st.markdown(f"- {c}")
+
+
+def render_audience() -> None:
+    """こんな人・場面向け、と向いていないケース。"""
+    st.markdown(f"**対象**　{storyboard.AUDIENCE_WHO}")
+    st.markdown("**こんなときに**")
+    for x in storyboard.AUDIENCE_WHEN:
+        st.markdown(f"- {x}")
+    with st.expander("向いていないケース"):
+        render_limits()
+
+
+def render_overview() -> None:
+    """ホーム冒頭の「アプリの概要」。何か → 入出力の流れ → 機能 → 対象。"""
+    st.markdown(storyboard.OVERVIEW)
+    st.caption("すぐに試したい場合は、下の「まず動かしてみる」から、サンプルで一通り動かせます。")
+    st.markdown("##### 入力から出力まで")
+    render_io_flow()
+    st.markdown("##### 主な機能")
+    render_features()
+    st.markdown("##### こんな人・場面向け")
+    render_audience()

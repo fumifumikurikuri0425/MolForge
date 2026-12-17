@@ -70,6 +70,9 @@ def render() -> None:
     st.header("⚗️ MolForge")
     st.markdown(guide.ONE_LINER)
 
+    st.subheader("アプリの概要")
+    guide.render_overview()
+
     st.subheader("これまでと何が変わるか")
     guide.render_workflow_change()
 
@@ -92,23 +95,8 @@ def render() -> None:
     st.subheader("ユーザーストーリー")
     guide.render_stories()
 
-    left, right = st.columns(2)
-    with left:
-        st.subheader("用意するもの")
-        st.markdown(guide.DATA_REQUIREMENTS)
-    with right:
-        st.subheader("得られるもの")
-        for o in guide.OUTCOMES:
-            st.markdown(f"- {o}")
-        st.subheader("4ステップの流れ")
-        for n, g in guide.STEP_GUIDE.items():
-            st.markdown(f"**ステップ{n}**　{g['do']}")
-        st.caption(
-            "自分のデータを使う場合は、**ステップ2（学習データの読み込み）から始めるのが確実**です。"
-            "候補リストに既知フラグを正しく付けるために、先に学習データを読み込んでおきます。"
-        )
+    st.subheader("用意するもの")
+    st.markdown(guide.DATA_REQUIREMENTS)
 
-    with st.expander("向いていないケース"):
-        guide.render_limits()
     with st.expander("用語の説明"):
         guide.render_glossary()

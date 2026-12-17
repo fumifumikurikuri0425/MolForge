@@ -1,9 +1,11 @@
-"""README の「これまでと何が変わるか」を molforge/storyboard.py から再生成する。
+"""README の自動生成ブロックを molforge/storyboard.py から再生成する。
 
     uv run python scripts/sync_readme.py          # 書き換える
     uv run python scripts/sync_readme.py --check  # ずれていれば終了コード1（CI向け）
 
-マーカー `<!-- workflow:start -->` 〜 `<!-- workflow:end -->` の間だけを置き換える。
+対象は2つのブロック（マーカーの間だけを置き換える）:
+  * <!-- overview:start --> 〜 <!-- overview:end -->  アプリの概要
+  * <!-- workflow:start --> 〜 <!-- workflow:end -->  これまでと何が変わるか・ユーザーストーリー
 手で編集すると画面と食い違うので、文面を変えたいときは storyboard.py を直してから実行する。
 """
 from __future__ import annotations
@@ -14,17 +16,25 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from molforge.storyboard import README_END, README_START, readme_block  # noqa: E402
+from molforge import storyboard as sb  # noqa: E402
 
 README = ROOT / "README.md"
 
+# (開始マーカー, 終了マーカー, 中身を作る関数)
+BLOCKS = (
+    (sb.OVERVIEW_START, sb.OVERVIEW_END, sb.overview_block),
+    (sb.README_START, sb.README_END, sb.readme_block),
+)
+
 
 def render(text: str) -> str:
-    if README_START not in text or README_END not in text:
-        raise SystemExit(f"README.md に {README_START} / {README_END} のマーカーがありません")
-    head, rest = text.split(README_START, 1)
-    _, tail = rest.split(README_END, 1)
-    return f"{head}{README_START}\n{readme_block()}\n{README_END}{tail}"
+    for start, end, make in BLOCKS:
+        if start not in text or end not in text:
+            raise SystemExit(f"README.md に {start} / {end} のマーカーがありません")
+        head, rest = text.split(start, 1)
+        _, tail = rest.split(end, 1)
+        text = f"{head}{start}\n{make()}\n{end}{tail}"
+    return text
 
 
 def main() -> int:
