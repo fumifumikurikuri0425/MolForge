@@ -32,3 +32,17 @@ with st.sidebar:
 state.show_notices()
 STEPS[step][1].render()
 st.session_state["notices"] = []
+
+
+def _go(n: int) -> None:
+    # コールバック内ならウィジェット(key="step")の値を安全に書き換えられる
+    st.session_state["step"] = n
+
+
+st.divider()
+prev_col, _, next_col = st.columns([1, 4, 1])
+if step > 1:
+    prev_col.button(f"← {STEPS[step - 1][0]}", on_click=_go, args=(step - 1,), key="btn_prev", width="stretch")
+if step < len(STEPS):
+    next_col.button("次のステップへ →", on_click=_go, args=(step + 1,), key="btn_next", type="primary", width="stretch",
+                    help=f"次: {STEPS[step + 1][0]}")

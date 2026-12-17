@@ -67,3 +67,50 @@ def need(cond: bool, msg: str) -> bool:
     if not cond:
         st.info(msg)
     return cond
+
+
+def mol_svg(smiles: str, size=(300, 220)) -> str | None:
+    from rdkit import Chem
+    from rdkit.Chem.Draw import rdMolDraw2D
+
+    m = Chem.MolFromSmiles(smiles)
+    if m is None:
+        return None
+    d = rdMolDraw2D.MolDraw2DSVG(*size)
+    rdMolDraw2D.PrepareAndDrawMolecule(d, m)
+    d.FinishDrawing()
+    return d.GetDrawingText()
+
+
+def structure_grid(df: pd.DataFrame, key: str, caption_fn) -> None:
+    """構造のカード一覧（ページング・列数選択）。caption_fn(row)->str がカード下の説明。"""
+    c = st.columns([1, 1, 1, 2])
+    per_page = c[0].selectbox("1ページの件数", [12, 24, 48, 96], index=1, key=f"{key}_pp")
+    ncols = c[1].selectbox("列数", [3, 4, 5, 6], index=1, key=f"{key}_nc")
+    n_pages = max(1, -(-len(df) // per_page))
+    page = int(c[2].number_input("ページ", 1, n_pages, 1, key=f"{key}_pg"))
+    c[3].caption(f"{len(df):,}件 / {n_pages} ページ")
+    chunk = df.iloc[(page - 1) * per_page: page * per_page]
+    rows = list(chunk.iterrows())
+    for start in range(0, len(rows), ncols):
+        cols = st.columns(ncols)
+        for col, (_, row) in zip(cols, rows[start:start + ncols]):
+            with col:
+                svg = mol_svg(row[SMILES_COL])
+                if svg:
+                    st.image(svg, width="stretch")
+                st.caption(caption_fn(row))
+
+
+def dataset_download(label: str, meta: pd.DataFrame, art, X_raw: pd.DataFrame, file_stem: str, key: str, Z=None) -> None:
+    """特徴量付きデータセットのダウンロードUI。CSVはボタン押下時にだけ生成する。"""
+    from molforge.dataset import PROCESSED, RAW, build_dataset, to_csv_bytes
+
+    kind = st.radio("特徴量の種類", [RAW, PROCESSED], key=f"{key}_kind", horizontal=False)
+    n_feat = X_raw.shape[1] if kind == RAW else len(art.feature_names)
+    st.caption(f"{len(meta):,} 行 × メタ情報 {meta.shape[1]} 列 + 特徴量 {n_feat:,} 列"
+               "（特徴量が多いとCSVは数十MBになります）")
+    st.download_button(
+        label, data=lambda: to_csv_bytes(build_dataset(meta, art, X_raw, kind, Z)),
+        file_name=f"{file_stem}_{'raw' if kind == RAW else 'processed'}.csv", mime="text/csv", key=f"{key}_dl",
+    )

@@ -8,7 +8,7 @@ from molforge import state
 from molforge.features.fingerprints import FeatureConfig, PRESETS
 from molforge.models.regressors import MODEL_NAMES, available_models, lightgbm_available
 from molforge.pipeline import train_model
-from ui.common import features_with_progress, parity_plot, read_csv_upload
+from ui.common import dataset_download, features_with_progress, parity_plot, read_csv_upload
 
 
 def feature_config_ui() -> FeatureConfig:
@@ -108,3 +108,7 @@ def render() -> None:
     r.markdown("**Fold別指標**")
     r.dataframe(art.cv.fold_metrics.round(4), width="stretch", hide_index=True)
     st.caption("精度を確認したら、ステップ3で予測対象ライブラリへ一括予測します。")
+
+    with st.expander("学習データセット（SMILES＋物性＋特徴量）をダウンロード"):
+        meta = pd.DataFrame({"mol_id": art.train_ids, "canonical_smiles": art.train_smiles, "y": art.y})
+        dataset_download("学習データセットCSV", meta, art, art.X_train, "train_dataset", "dl_train", Z=art.Z_train)

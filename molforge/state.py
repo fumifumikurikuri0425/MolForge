@@ -32,6 +32,7 @@ def init() -> None:
     defaults: dict[str, Any] = {
         "step": 1,
         "lib_df": None,
+        "lib_meta": None,
         "train_df": None,
         "art": None,
         "pred_df": None,
@@ -60,11 +61,12 @@ def _clear_downstream(key: str) -> None:
         ]
 
 
-def set_library(df) -> None:
+def set_library(df, meta: dict | None = None) -> None:
     """ライブラリ(ステップ1生成物 or CSV)を設定。内容が変わったときだけ下流をクリア。"""
     h = smiles_hash(df["canonical_smiles"]) if df is not None else None
     changed = h != st.session_state.get("hash_lib")
     st.session_state["lib_df"] = df
+    st.session_state["lib_meta"] = meta  # 生成条件（母骨格・配位子）。CSV投入ならNone
     st.session_state["hash_lib"] = h
     if changed:
         _clear_downstream("lib_df")

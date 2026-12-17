@@ -63,6 +63,37 @@ def test_highlight_grid_renders():
     next(b for b in at.button if "学習・CV" in b.label).click(); at.run()
     at.session_state["step"] = 3; at.run()
     next(b for b in at.button if "一括予測" in b.label).click(); at.run()
+    at.session_state["lib_meta"] = {"scaffold": "c1([*:1])ccc([*:2])cc1", "ligands": {"R1": ["*C"], "R2": ["*O"]}}
     at.session_state["step"] = 4; at.run()
     assert not at.exception, at.exception
+    assert any("母骨格と置換位置" in m.value for m in at.markdown)
     assert len(at.get("imgs")) >= 12 or len(at.get("image")) >= 12  # グリッドの構造画像
+
+
+def test_library_structure_grid():
+    import pandas as pd
+    from molforge import state  # noqa: F401
+    from molforge.library.builder import build_library
+    from molforge.library.sa import sa_scores
+
+    at = _at()
+    df, _, _ = build_library("c1([*:1])ccc([*:2])cc1", {"R1": ["*C", "*O", "*F", "*Cl"], "R2": ["*C", "*O", "*N"]})
+    df["SAscore"] = sa_scores(df.canonical_smiles)
+    at.session_state["lib_df"] = df
+    at.session_state["step"] = 1
+    at.run()
+    assert not at.exception, at.exception
+    assert len(at.get("imgs")) >= len(df) or len(at.get("image")) >= len(df)
+
+
+def test_next_and_prev_buttons_navigate():
+    at = _at()
+    assert at.session_state["step"] == 1
+    for expected in (2, 3, 4):
+        next(b for b in at.button if b.key == "btn_next").click()
+        at.run()
+        assert at.session_state["step"] == expected and not at.exception
+    assert not any(b.key == "btn_next" for b in at.button)  # 最終ステップには無い
+    next(b for b in at.button if b.key == "btn_prev").click()
+    at.run()
+    assert at.session_state["step"] == 3

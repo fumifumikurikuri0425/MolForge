@@ -23,3 +23,34 @@ def summarize_by_site(df: pd.DataFrame, site: str) -> pd.DataFrame:
 
 def pair_heatmap_table(df: pd.DataFrame, site_x: str, site_y: str, value: str = "pred_y") -> pd.DataFrame:
     return df.pivot_table(index=site_y, columns=site_x, values=value, aggfunc="mean")
+
+
+def scaffold_svg(scaffold_smiles: str, highlight_site: str | None = None, size=(420, 300)) -> str | None:
+    """母骨格を描画し、各ダミー原子に置換位置名（R1, R2…）のラベルを付ける。
+
+    highlight_site（例 "R1"）を渡すと、その置換位置を強調表示する。
+    """
+    from rdkit import Chem
+    from rdkit.Chem.Draw import rdMolDraw2D
+
+    from molforge.library.builder import parse_scaffold
+
+    mol, sites, errors = parse_scaffold(scaffold_smiles)
+    if mol is None or errors:
+        return None
+    mol = Chem.Mol(mol)
+    colors, hl_atoms = {}, []
+    for s in sites:
+        a = mol.GetAtomWithIdx(s.atom_idx)
+        a.SetAtomMapNum(0)
+        a.SetIsotope(0)
+        a.SetProp("atomLabel", s.name)
+        hl_atoms.append(s.atom_idx)
+        colors[s.atom_idx] = (1.0, 0.45, 0.2) if s.name == highlight_site else (0.85, 0.9, 1.0)
+    d = rdMolDraw2D.MolDraw2DSVG(*size)
+    d.drawOptions().annotationFontScale = 0.9
+    rdMolDraw2D.PrepareAndDrawMolecule(
+        d, mol, highlightAtoms=hl_atoms, highlightAtomColors=colors, highlightBonds=[],
+    )
+    d.FinishDrawing()
+    return d.GetDrawingText()

@@ -11,7 +11,7 @@ from molforge.library.sa import sa_scores
 from molforge.models import ad
 from molforge.pipeline import predict_library
 from molforge.schema import SMILES_COL, flag_known, smiles_hash
-from ui.common import features_with_progress, need, parity_plot
+from ui.common import dataset_download, features_with_progress, need, parity_plot
 
 
 @st.cache_data(show_spinner=False)
@@ -131,3 +131,7 @@ def render() -> None:
         st.success(f"選択中: {sel} — ステップ4で構造寄与を確認できます")
     else:
         st.caption("表の行を選択すると、ステップ4へ分子を連携できます。")
+
+    with st.expander("ライブラリ全体の特徴量付きデータセットをダウンロード（予測値・AD判定を含む）"):
+        meta = view.drop(columns=["r_history"], errors="ignore")
+        dataset_download("ライブラリデータセットCSV", meta, art, ctx["X_lib"], "library_dataset", "dl_lib", Z=ctx["Z_lib"])

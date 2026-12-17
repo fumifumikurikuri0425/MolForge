@@ -11,7 +11,7 @@ from molforge import state
 from molforge.library import builder
 from molforge.library.sa import sa_scores
 from molforge.schema import SMILES_COL, flag_known
-from ui.common import read_csv_upload
+from ui.common import read_csv_upload, structure_grid
 
 
 def _known_set() -> set[str]:
@@ -70,7 +70,7 @@ def render() -> None:
                         st.error(e)
                 else:
                     df["SAscore"] = sa_scores(df[SMILES_COL])
-                    state.set_library(df)
+                    state.set_library(df, meta={"scaffold": scaffold, "ligands": ligs})
                     st.session_state["lib_failed"] = len(failed)
                     st.success(
                         f"{len(df):,} 分子を生成（重複集約前 {rep.total_combinations:,}）"
@@ -95,5 +95,32 @@ def render() -> None:
         c[0].metric("既知(is_known)", int(lib["is_known"].sum()) if "is_known" in lib else "—")
         c[1].metric("SAscore計算失敗(NaN)", int(lib["SAscore"].isna().sum()))
         c[2].metric("重複集約された分子", int((lib.get("n_duplicates", pd.Series(dtype=int)) > 1).sum()))
-        st.dataframe(lib.drop(columns=["r_history"], errors="ignore"), width="stretch", height=300)
+        t_tab, t_grid = st.tabs(["表", "構造一覧"])
+        with t_tab:
+            st.dataframe(lib.drop(columns=["r_history"], errors="ignore"), width="stretch", height=300)
+        with t_grid:
+            from molforge.analysis.rgroup import r_columns
+
+            c = st.columns([2, 2, 2])
+            order = c[0].selectbox("並び順", ["生成順", "SAscore 昇順（合成しやすい順）", "SAscore 降順"], key="lib_order")
+            known = c[1].radio("既知フラグ", ["すべて", "新規のみ", "既知のみ"], horizontal=True, key="lib_known") if "is_known" in lib else "すべて"
+            view = lib
+            if known != "すべて":
+                view = view[view["is_known"] == (known == "既知のみ")]
+            if order != "生成順":
+                view = view.sort_values("SAscore", ascending=order.startswith("SAscore 昇順"), na_position="last")
+            rc = r_columns(lib)
+
+            def cap(row):
+                parts = [f"**{row['mol_id']}**"]
+                if not pd.isna(row.get("SAscore", float("nan"))):
+                    parts.append(f"SA={row['SAscore']:.2f}")
+                parts += [f"{r}={row[r]}" for r in rc]
+                if row.get("is_known"):
+                    parts.append("既知")
+                if row.get("n_duplicates", 1) > 1:
+                    parts.append(f"重複×{int(row['n_duplicates'])}")
+                return "  ".join(parts)
+
+            structure_grid(view, "lib", cap)
         st.download_button("ライブラリCSV", lib.to_csv(index=False).encode("utf-8-sig"), "library.csv", "text/csv")

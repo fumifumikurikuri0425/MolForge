@@ -84,3 +84,27 @@ def test_highlight_and_importance():
         assert svg.startswith("<?xml") or "<svg" in svg
         res = compute_importance(art, art.Z_train)
         assert len(res.global_importance) > 0
+
+
+def test_build_dataset_raw_and_processed():
+    from molforge.dataset import PROCESSED, RAW, build_dataset, to_csv_bytes
+
+    cfg = FeatureConfig()
+    smi = TRAIN.smiles.tolist()[:40]
+    X = compute_features(smi, cfg, use_disk=False)
+    art = train_model("Ridge", cfg, [f"T{i}" for i in range(40)], smi, TRAIN.y.values[:40], X, n_splits=3)
+    meta = pd.DataFrame({"mol_id": art.train_ids, "canonical_smiles": smi, "y": art.y})
+    raw = build_dataset(meta, art, X, RAW)
+    proc = build_dataset(meta, art, X, PROCESSED, Z=art.Z_train)
+    assert raw.shape == (40, 3 + X.shape[1])
+    assert proc.shape == (40, 3 + len(art.feature_names))
+    assert list(proc.columns[:3]) == ["mol_id", "canonical_smiles", "y"]
+    assert len(to_csv_bytes(proc)) > 0
+
+
+def test_scaffold_svg_labels_sites():
+    from molforge.analysis.rgroup import scaffold_svg
+
+    svg = scaffold_svg("c1([*:1])ccc([*:2])cc1", highlight_site="R2")
+    assert svg and "<svg" in svg
+    assert scaffold_svg("c1ccccc1") is None  # 置換位置なし

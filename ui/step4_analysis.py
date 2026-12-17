@@ -23,6 +23,25 @@ def _select_molecule(df: pd.DataFrame) -> str | None:
     return sel
 
 
+def _scaffold_header() -> None:
+    """どの置換位置(R1, R2…)の話かを示すため、母骨格を上部に表示する。"""
+    meta = st.session_state.get("lib_meta")
+    if not meta:
+        st.caption("母骨格: ライブラリがCSV直接投入のため、置換位置情報はありません。")
+        return
+    svg = rgroup.scaffold_svg(meta["scaffold"], highlight_site=st.session_state.get("rsite"))
+    with st.container(border=True):
+        l, r = st.columns([2, 3])
+        if svg:
+            l.image(svg, width="stretch")
+        r.markdown("**母骨格と置換位置**")
+        r.caption("ラベル付きの原子が各置換位置です。「R基・置換位置別の傾向」で選んだ置換位置はオレンジで強調されます。")
+        rows = [{"置換位置": k, "配位子数": len(v), "配位子": "  ".join(v[:8]) + (" …" if len(v) > 8 else "")}
+                for k, v in meta["ligands"].items()]
+        r.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+        r.code(meta["scaffold"], language=None)
+
+
 def _grid(art, df: pd.DataFrame, ctx) -> None:
     """多数分子のハイライトをカード状に一覧表示（ページング・共通色スケール）。"""
     src_opts = ["ライブラリ全体"]
@@ -74,6 +93,7 @@ def render() -> None:
     if not need(art is not None and df is not None, "ステップ3でライブラリの予測を実行してください。"):
         return
     ctx = st.session_state["pred_ctx"]
+    _scaffold_header()
     t1, t2, t3 = st.tabs(["R基・置換位置別の傾向", "部分構造ハイライト", "SHAP / 記述子重要度"])
 
     # ---- 1. R基別 ----
@@ -82,7 +102,7 @@ def render() -> None:
         if not rcols:
             st.info("R基情報がありません（CSV直接投入のライブラリ等）。ステップ1の生成ライブラリで利用できます。")
         else:
-            site = st.selectbox("置換位置", rcols)
+            site = st.selectbox("置換位置", rcols, key="rsite")
             summ = rgroup.summarize_by_site(df, site)
             st.dataframe(summ.round(3), width="stretch", hide_index=True)
             fig = px.box(df, x=site, y="pred_y", points="all", category_orders={site: summ[site].tolist()})
