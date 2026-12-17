@@ -1,0 +1,99 @@
+"""ステップ1: 化合物ライブラリ構築"""
+from __future__ import annotations
+
+import pandas as pd
+import streamlit as st
+from rdkit import Chem
+from rdkit.Chem import Draw
+from streamlit_ketcher import st_ketcher
+
+from molforge import state
+from molforge.library import builder
+from molforge.library.sa import sa_scores
+from molforge.schema import SMILES_COL, flag_known
+from ui.common import read_csv_upload
+
+
+def _known_set() -> set[str]:
+    tr = st.session_state.get("train_df")
+    return set(tr[SMILES_COL]) if tr is not None else set()
+
+
+def _draw(smiles: str, size=(220, 160)):
+    m = Chem.MolFromSmiles(smiles) if smiles else None
+    return Draw.MolToImage(m, size=size) if m is not None else None
+
+
+def render() -> None:
+    st.header("ステップ1：化合物ライブラリ構築")
+    tab_gen, tab_csv = st.tabs(["骨格 × 配位子から生成", "既存SMILESのCSVを投入"])
+
+    with tab_gen:
+        st.markdown(
+            "**1. 母骨格を描画**し、置換位置に **R基（R1, R2…）またはダミー原子 `*`** を置きます。"
+            "描画後は下のSMILES欄で確認・修正できます（`[*:1]` / `[1*]` / `*` のいずれも可。単結合のみ）。"
+        )
+        drawn = st_ketcher("c1([*:1])ccc([*:2])cc1", height=450, key="ketcher_scaffold")
+        scaffold = st.text_input("母骨格SMILES", value=drawn or "", key="scaffold_smiles")
+
+        mol, sites, errs = builder.parse_scaffold(scaffold) if scaffold else (None, [], [])
+        for e in errs:
+            st.error(e)
+        if not sites:
+            return
+
+        st.markdown("**2. 各置換位置の配位子リスト**（1行1フラグメント。結合位置は `*` を1つ。例: `*C`, `*c1ccccc1`, `*C(F)(F)F`）")
+        ligs: dict[str, list[str]] = {}
+        cols = st.columns(len(sites))
+        for col, s in zip(cols, sites):
+            with col:
+                txt = st.text_area(f"{s.name}", value="*C\n*CC\n*O\n*F\n*Cl", height=160, key=f"lig_{s.name}")
+                ligs[s.name] = [x.strip() for x in txt.splitlines() if x.strip()]
+
+        rep = builder.validate(scaffold, ligs)
+        st.markdown("**3. 生成前プレビュー**")
+        m1, m2 = st.columns([1, 3])
+        m1.metric("組み合わせ総数", f"{rep.total_combinations:,}")
+        with m2:
+            for name, bad in rep.invalid_ligands.items():
+                for smi, why in bad:
+                    st.warning(f"{name}: `{smi}` を除外 — {why}")
+            for e in rep.errors:
+                st.error(e)
+
+        max_c = st.number_input("組み合わせ上限", 100, 1_000_000, 50_000, step=1000)
+        if st.button("ライブラリを生成", type="primary", disabled=bool(rep.errors)):
+            with st.spinner("生成中…"):
+                df, rep2, failed = builder.build_library(scaffold, ligs, _known_set(), int(max_c))
+                if rep2.errors:
+                    for e in rep2.errors:
+                        st.error(e)
+                else:
+                    df["SAscore"] = sa_scores(df[SMILES_COL])
+                    state.set_library(df)
+                    st.session_state["lib_failed"] = len(failed)
+                    st.success(
+                        f"{len(df):,} 分子を生成（重複集約前 {rep.total_combinations:,}）"
+                        + (f"。構築失敗 {len(failed)} 件" if failed else "")
+                    )
+
+    with tab_csv:
+        f = st.file_uploader("SMILESを含むCSV（予測対象ライブラリとして使用）", type="csv", key="lib_csv")
+        if f is not None:
+            df = read_csv_upload(f, "libcsv", "L")
+            if df is not None and st.button("このCSVをライブラリとして採用", type="primary"):
+                df["SAscore"] = sa_scores(df[SMILES_COL])
+                df = flag_known(df, _known_set())
+                state.set_library(df)
+                st.success(f"{len(df):,} 分子をライブラリに設定しました（R基情報なし）")
+
+    lib = st.session_state.get("lib_df")
+    if lib is not None:
+        st.divider()
+        st.subheader(f"現在のライブラリ: {len(lib):,} 分子")
+        c = st.columns(3)
+        c[0].metric("既知(is_known)", int(lib["is_known"].sum()) if "is_known" in lib else "—")
+        c[1].metric("SAscore計算失敗(NaN)", int(lib["SAscore"].isna().sum()))
+        c[2].metric("重複集約された分子", int((lib.get("n_duplicates", pd.Series(dtype=int)) > 1).sum()))
+        st.dataframe(lib.drop(columns=["r_history"], errors="ignore"), width="stretch", height=300)
+        st.download_button("ライブラリCSV", lib.to_csv(index=False).encode("utf-8-sig"), "library.csv", "text/csv")

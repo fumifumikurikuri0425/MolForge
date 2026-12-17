@@ -1,0 +1,26 @@
+[project]
+name = "molforge"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "lightgbm>=4.7.0",
+    "matplotlib>=3.11.2",
+    "mordredcommunity>=2.1.0",
+    "numpy>=2.5.5",
+    "pandas>=3.1.2",
+    "plotly>=7.2.0",
+    "rdkit>=2026.9.3",
+    "scikit-learn>=1.10.0",
+    "shap>=0.54.1",
+    "streamlit>=1.68.0",
+    "streamlit-ketcher>=0.0.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
