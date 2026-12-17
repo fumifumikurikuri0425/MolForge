@@ -123,3 +123,15 @@ def test_mordred_cache_only_computes_new_molecules(tmp_path, monkeypatch):
     dup = cache_mod.compute_features([SMI[0], SMI[0], SMI[1]], cfg)
     assert dup.shape[0] == 3
     assert np.allclose(dup.iloc[0].to_numpy(), dup.iloc[1].to_numpy(), equal_nan=True)
+
+
+def test_substituent_svg_draws_all_presets_with_site_label():
+    from molforge.library.draw import substituent_svg
+    from molforge.library.presets import CATEGORIES, collect
+
+    for smi in collect(CATEGORIES):
+        assert substituent_svg(smi, "R1"), smi
+    assert substituent_svg("*C(", "R1") is None and substituent_svg("", "R1") is None
+    # 結合点ラベルが描画に反映される（ラベルが違えばSVGも変わる）
+    assert substituent_svg("*C(F)(F)F", "R1") != substituent_svg("*C(F)(F)F", "R2")
+    assert substituent_svg("*[H]", "R1")

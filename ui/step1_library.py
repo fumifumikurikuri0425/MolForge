@@ -9,6 +9,7 @@ from streamlit_ketcher import st_ketcher
 
 from molforge import state
 from molforge.library import builder
+from molforge.library.draw import substituent_svg
 from molforge.library.presets import CATEGORIES, collect, merge_into
 from molforge.library.sa import sa_scores
 from molforge.schema import SMILES_COL, flag_known
@@ -49,6 +50,32 @@ def _ligand_input(site_name: str) -> list[str]:
     return [x.strip() for x in txt.splitlines() if x.strip()]
 
 
+@st.cache_data(show_spinner=False, max_entries=512)
+def _sub_svg(smiles: str, label: str) -> str | None:
+    return substituent_svg(smiles, label)
+
+
+def _ligand_gallery(site: str, smiles_list: list[str], ncols: int = 6) -> None:
+    """配位子をカードで一覧。無効なものは理由つきの赤字カード、重複は件数を知らせる。"""
+    if not smiles_list:
+        st.caption("配位子が入力されていません。")
+        return
+    uniq = list(dict.fromkeys(smiles_list))
+    if len(uniq) < len(smiles_list):
+        st.caption(f"重複 {len(smiles_list) - len(uniq)} 行は1つにまとめて表示しています。")
+    for start in range(0, len(uniq), ncols):
+        cols = st.columns(ncols)
+        for col, smi in zip(cols, uniq[start:start + ncols]):
+            with col:
+                mol, why = builder.validate_ligand(smi)
+                svg = _sub_svg(smi, site) if mol is not None else None
+                if svg:
+                    st.image(svg, width="stretch")
+                    st.caption(f"`{smi}`")
+                else:
+                    st.error(f"`{smi}`\n\n{why or '描画できません'}")
+
+
 def render() -> None:
     st.header("ステップ1：化合物ライブラリ構築")
     tab_gen, tab_csv = st.tabs(["骨格 × 配位子から生成", "既存SMILESのCSVを投入"])
@@ -74,8 +101,14 @@ def render() -> None:
             with col:
                 ligs[s.name] = _ligand_input(s.name)
 
+        st.markdown("**3. 配位子の構造を確認**（結合点が各置換位置のラベルです）")
+        tabs = st.tabs([s.name for s in sites])
+        for tab, s in zip(tabs, sites):
+            with tab:
+                _ligand_gallery(s.name, ligs[s.name])
+
         rep = builder.validate(scaffold, ligs)
-        st.markdown("**3. 生成前プレビュー**")
+        st.markdown("**4. 生成前プレビュー**")
         m1, m2 = st.columns([1, 3])
         m1.metric("組み合わせ総数", f"{rep.total_combinations:,}")
         with m2:

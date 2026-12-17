@@ -158,3 +158,16 @@ def test_substituent_presets_render_in_step1():
     assert not at.exception, at.exception
     labels = [m.label for m in at.multiselect]
     assert any("プリセット" in str(lbl) for lbl in labels), "プリセット選択が出ていない"
+
+
+def test_step1_shows_ligand_structures_and_invalid_reason():
+    at = _at()
+    at.session_state["step"] = 1
+    at.run()
+    assert not at.exception, at.exception
+    assert len(at.get("imgs")) >= 5 or len(at.get("image")) >= 5  # 既定の配位子5件
+    at.session_state["lig_R1"] = "*C\n*C(\n**"
+    at.run()
+    assert not at.exception, at.exception
+    errs = " ".join(e.value for e in at.error)
+    assert "*C(" in errs and "結合点" in errs or "無効" in errs
