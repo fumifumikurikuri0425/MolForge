@@ -2,17 +2,23 @@
 import streamlit as st
 
 from molforge import state
-from ui import step1_library, step2_features, step3_predict, step4_analysis
+from ui import home, step1_library, step2_features, step3_predict, step4_analysis
 
 st.set_page_config(page_title="MolForge", page_icon="⚗️", layout="wide")
 state.init()
 
 STEPS = {
+    0: ("🏠 ホーム", home),
     1: ("① ライブラリ構築", step1_library),
     2: ("② 特徴量・モデル学習", step2_features),
     3: ("③ 予測・AD・絞り込み", step3_predict),
     4: ("④ 構造解析・寄与可視化", step4_analysis),
 }
+
+# 画面側から要求された移動を、radio(key="step") を作る前に反映する
+_pending = st.session_state.pop("goto_step", None)
+if _pending is not None:
+    st.session_state["step"] = _pending
 
 with st.sidebar:
     st.title("⚗️ MolForge")
@@ -41,8 +47,8 @@ def _go(n: int) -> None:
 
 st.divider()
 prev_col, _, next_col = st.columns([1, 4, 1])
-if step > 1:
+if step > min(STEPS):
     prev_col.button(f"← {STEPS[step - 1][0]}", on_click=_go, args=(step - 1,), key="btn_prev", width="stretch")
-if step < len(STEPS):
+if step < max(STEPS):
     next_col.button("次のステップへ →", on_click=_go, args=(step + 1,), key="btn_next", type="primary", width="stretch",
                     help=f"次: {STEPS[step + 1][0]}")

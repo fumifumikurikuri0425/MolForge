@@ -11,6 +11,7 @@ from molforge.library.sa import sa_scores
 from molforge.models import ad
 from molforge.pipeline import predict_library
 from molforge.schema import SMILES_COL, flag_known, smiles_hash
+from ui import guide
 from ui.common import dataset_download, features_with_progress, need, parity_plot
 from ui.reliability import render_ad_threshold_evidence, uncertainty_caveat
 
@@ -25,6 +26,7 @@ def _ad_scores(method: str, k: int, train_key: str, lib_key: str, _art, _lib_smi
 
 def render() -> None:
     st.header("ステップ3：物性予測・AD/不確実性評価・絞り込み")
+    guide.step_header(3)
     art, lib = st.session_state.get("art"), st.session_state.get("lib_df")
     if not need(art is not None, "先にステップ2でモデルを学習してください。"):
         return
@@ -61,7 +63,8 @@ def render() -> None:
     # ---- AD判定 ----
     st.subheader("AD（適用範囲）判定")
     c = st.columns([2, 1, 3])
-    method = c[0].radio("判定方式", [ad.AD_TANIMOTO, ad.AD_DISTANCE], horizontal=True)
+    method = c[0].radio("判定方式", [ad.AD_TANIMOTO, ad.AD_DISTANCE], horizontal=True,
+                        help=guide.GLOSSARY["適用範囲 (AD)"])
     k = int(c[1].number_input("上位k平均", 1, 20, 1, help="k=1 は最大類似度 / 最近傍距離"))
     train_key = smiles_hash(art.train_smiles)
     scores = _ad_scores(method, k, train_key, smiles_hash(pred[SMILES_COL]), art, tuple(pred[SMILES_COL]), ctx["Z_lib"])
@@ -92,13 +95,16 @@ def render() -> None:
     y_lo, y_hi = float(view["pred_y"].min()), float(view["pred_y"].max())
     yr = f1.slider("予測物性値 pred_y", y_lo, max(y_hi, y_lo + 1e-6), (y_lo, max(y_hi, y_lo + 1e-6)))
     ad_sel = f2.radio("AD判定", ["すべて", "AD内", "AD外"], horizontal=True)
-    known_sel = f3.radio("既知フラグ", ["すべて", "新規", "既知"], horizontal=True)
+    known_sel = f3.radio("既知フラグ", ["すべて", "新規", "既知"], horizontal=True,
+                         help=guide.GLOSSARY["is_known（既知フラグ）"])
     g1, g2 = st.columns(2)
     u = view["uncertainty"].dropna()
     u_max = g1.slider("不確実性の上限", 0.0, float(max(u.max(), 1e-6)) if len(u) else 1.0,
-                      float(max(u.max(), 1e-6)) if len(u) else 1.0)
+                      float(max(u.max(), 1e-6)) if len(u) else 1.0,
+                      help=guide.GLOSSARY["不確実性"])
     sa = view["SAscore"].dropna()
-    sa_rng = g2.slider("SAscore 範囲", 1.0, 10.0, (1.0, 10.0), step=0.1) if len(sa) else (1.0, 10.0)
+    sa_rng = (g2.slider("SAscore 範囲", 1.0, 10.0, (1.0, 10.0), step=0.1,
+                        help=guide.GLOSSARY["SAscore"]) if len(sa) else (1.0, 10.0))
 
     mask = view["pred_y"].between(*yr)
     mask &= view["uncertainty"].isna() | (view["uncertainty"] <= u_max)

@@ -9,12 +9,14 @@ from molforge.features.fingerprints import FeatureConfig, PRESETS
 from molforge.models.regressors import available_models, lightgbm_available
 from molforge.persistence import estimate_size_mb, load_artifact, save_artifact
 from molforge.pipeline import train_model
+from ui import guide
 from ui.common import dataset_download, features_with_progress, parity_plot, read_csv_upload
 from ui.reliability import render_training_reliability
 
 
 def feature_config_ui() -> FeatureConfig:
-    preset = st.selectbox("特徴量プリセット", list(PRESETS) + ["カスタム"], key="preset")
+    preset = st.selectbox("特徴量プリセット", list(PRESETS) + ["カスタム"], key="preset",
+                          help=guide.FEATURE_HELP)
     base = PRESETS.get(preset, FeatureConfig())
     custom = preset == "カスタム"
     with st.expander("カスタム設定", expanded=custom):
@@ -78,6 +80,7 @@ def _save_model_ui(art) -> None:
 
 def render() -> None:
     st.header("ステップ2：特徴量生成・モデル学習準備")
+    guide.step_header(2)
 
     st.subheader("① 学習データ（SMILES＋物性）")
     c = st.columns([3, 1])
@@ -125,10 +128,11 @@ def render() -> None:
     if not ok:
         st.warning(f"LightGBM は利用できないため選択肢から除外しています（{why}）。macOSでは `brew install libomp` が必要です。")
     c = st.columns(4)
-    model_name = c[0].selectbox("モデル", available_models())
-    k = c[1].number_input("CV分割数 K", 2, 20, 5)
+    model_name = c[0].selectbox("モデル", available_models(), help=guide.MODEL_HELP)
+    k = c[1].number_input("CV分割数 K", 2, 20, 5, help=guide.GLOSSARY["交差検証 (CV)"])
     seed = c[2].number_input("乱数シード", 0, 10_000, 42)
-    max_missing = c[3].slider("欠損率の上限（超過列は除外）", 0.0, 1.0, 0.3, 0.05)
+    max_missing = c[3].slider("欠損率の上限（超過列は除外）", 0.0, 1.0, 0.3, 0.05,
+                              help="学習データでこの割合を超えて値が欠けている特徴量を除外します。Mordred記述子は一部の分子で計算できないことがあります。")
     if model_name == "GPR" and len(train) > 3000:
         st.warning("GPRは学習データが多いと計算量が急増します（O(N³)）")
 
@@ -152,6 +156,7 @@ def render() -> None:
     m[3].metric("前処理後の特徴量数", f"{len(art.feature_names):,}")
     l, r = st.columns(2)
     l.plotly_chart(parity_plot(art.y, art.cv.oof), width="stretch")
+    l.caption(guide.GLOSSARY["Parity Plot"])
     r.markdown("**Fold別指標**")
     r.dataframe(art.cv.fold_metrics.round(4), width="stretch", hide_index=True)
     st.caption("精度を確認したら、ステップ3で予測対象ライブラリへ一括予測します。")

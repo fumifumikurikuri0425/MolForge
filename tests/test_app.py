@@ -10,7 +10,7 @@ def _at():
 
 def test_all_pages_render_without_exception():
     at = _at()
-    for step in (1, 2, 3, 4):
+    for step in (0, 1, 2, 3, 4):
         at.session_state["step"] = step
         at.run()
         assert not at.exception, at.exception
@@ -88,8 +88,8 @@ def test_library_structure_grid():
 
 def test_next_and_prev_buttons_navigate():
     at = _at()
-    assert at.session_state["step"] == 1
-    for expected in (2, 3, 4):
+    assert at.session_state["step"] == 0  # 起動直後はホーム
+    for expected in (1, 2, 3, 4):
         next(b for b in at.button if b.key == "btn_next").click()
         at.run()
         assert at.session_state["step"] == expected and not at.exception
@@ -196,3 +196,49 @@ def test_step4_rgroup_shows_substituent_structures():
     n_img = len(at.get("imgs")) or len(at.get("image"))
     assert n_img >= 5, "R1の置換基5種の構造が出ていない"  # 母骨格(1)+R1置換基5
     assert any("平均" in c.value and "n=" in c.value for c in at.caption)
+
+
+def test_home_is_the_landing_page_and_shows_use_cases():
+    from ui import guide
+
+    at = _at()
+    assert at.session_state["step"] == 0
+    assert not at.exception, at.exception
+    body = " ".join([m.value for m in at.markdown] + [c.value for c in at.caption])
+    assert "こんなときに使います" in " ".join(h.value for h in at.subheader)
+    for uc in guide.USE_CASES:
+        assert uc["title"] in body, uc["title"]
+    assert "擬似値" in body  # サンプルが実測値でない旨
+
+
+def test_one_click_demo_prepares_every_step():
+    at = _at()
+    next(b for b in at.button if b.key == "run_demo").click()
+    at.run()
+    assert not at.exception, at.exception
+    for key in ("train_df", "lib_df", "art", "pred_df", "pred_ctx"):
+        assert at.session_state[key] is not None, f"{key} が用意されていない"
+    assert at.session_state["demo_ran"] and at.session_state["step"] == 2
+    ctx = at.session_state["pred_ctx"]
+    assert "X_lib" in ctx and "Z_lib" in ctx
+    assert len(at.session_state["pred_df"]) == len(at.session_state["lib_df"])
+    # デモ後はステップ4まで中身入りで描画できる
+    for step in (1, 2, 3, 4):
+        at.session_state["step"] = step
+        at.run()
+        assert not at.exception, f"step{step}: {at.exception}"
+    infos = " ".join(i.value for i in at.info)
+    assert "デモ" in infos, "デモの見どころ案内が出ていない"
+
+
+def test_every_step_shows_its_guide_header():
+    from ui import guide
+
+    at = _at()
+    for step, g in guide.STEP_GUIDE.items():
+        at.session_state["step"] = step
+        at.run()
+        assert not at.exception, at.exception
+        body = " ".join([m.value for m in at.markdown] + [c.value for c in at.caption])
+        assert g["do"] in body, f"step{step} のやることが出ていない"
+        assert g["need"] in body and g["get"] in body

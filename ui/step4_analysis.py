@@ -10,6 +10,7 @@ from molforge.analysis import rgroup
 from molforge.analysis.highlight import bit_contributions, draw_highlight_svg, highlight_vmax, molecule_contributions
 from molforge.analysis.shap_utils import compute_importance
 from molforge.schema import SMILES_COL, smiles_hash
+from ui import guide
 from ui.common import need, sub_svg
 
 
@@ -134,6 +135,7 @@ def _grid(art, df: pd.DataFrame, ctx) -> None:
 
 def render() -> None:
     st.header("ステップ4：構造解析・寄与可視化")
+    guide.step_header(4)
     art = st.session_state.get("art")
     df = st.session_state.get("view_df") if st.session_state.get("pred_df") is not None else None
     if not need(art is not None and df is not None, "ステップ3でライブラリの予測を実行してください。"):
@@ -195,7 +197,8 @@ def render() -> None:
 
     # ---- 3. SHAP ----
     with t3:
-        scope = st.radio("対象", ["ライブラリ全体", "選択分子"], horizontal=True)
+        scope = st.radio("対象", ["ライブラリ全体", "選択分子"], horizontal=True,
+                         help=guide.GLOSSARY["SHAP"])
         if st.button("重要度を計算", type="primary"):
             with st.spinner("計算中…"):
                 if scope == "選択分子":

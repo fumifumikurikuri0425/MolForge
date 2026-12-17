@@ -12,6 +12,7 @@ from molforge.library import builder
 from molforge.library.presets import CATEGORIES, collect, merge_into
 from molforge.library.sa import sa_scores
 from molforge.schema import SMILES_COL, flag_known
+from ui import guide
 from ui.common import read_csv_upload, structure_grid, sub_svg
 
 
@@ -72,6 +73,7 @@ def _ligand_gallery(site: str, smiles_list: list[str], ncols: int = 6) -> None:
 
 def render() -> None:
     st.header("ステップ1：化合物ライブラリ構築")
+    guide.step_header(1)
     tab_gen, tab_csv = st.tabs(["骨格 × 配位子から生成", "既存SMILESのCSVを投入"])
 
     with tab_gen:
@@ -144,7 +146,7 @@ def render() -> None:
         st.subheader(f"現在のライブラリ: {len(lib):,} 分子")
         c = st.columns(3)
         c[0].metric("既知(is_known)", int(lib["is_known"].sum()) if "is_known" in lib else "—")
-        c[1].metric("SAscore計算失敗(NaN)", int(lib["SAscore"].isna().sum()))
+        c[1].metric("SAscore計算失敗(NaN)", int(lib["SAscore"].isna().sum()), help=guide.GLOSSARY["SAscore"])
         c[2].metric("重複集約された分子", int((lib.get("n_duplicates", pd.Series(dtype=int)) > 1).sum()))
         t_tab, t_grid = st.tabs(["表", "構造一覧"])
         with t_tab:

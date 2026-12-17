@@ -30,7 +30,7 @@ LABELS = {
 
 def init() -> None:
     defaults: dict[str, Any] = {
-        "step": 1,
+        "step": 0,  # 起動時はホーム画面
         "lib_df": None,
         "lib_meta": None,
         "train_df": None,
